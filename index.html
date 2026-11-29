@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#cfe3f2">
+  <title>Ridgerunner — Ski &amp; Jet</title>
+  <link rel="icon" href="icons/icon-180.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="stylesheet" href="css/style.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <div id="hud">
+    <div id="topbar">
+      <div id="score">CAPS 0</div>
+      <div id="timer">00:00.00</div>
+      <div id="best">BEST --:--.--</div>
+    </div>
+    <div id="kills">KILLS 0</div>
+    <div id="rushbar"></div>
+    <div id="arm"><span>ARMING</span><div><i></i></div></div>
+    <div id="markers"></div>
+    <div id="feed"></div>
+    <div id="speedo"><span id="speed">0</span><small>KM/H</small></div>
+    <div id="bottom">
+      <div id="weapon"><span id="weapon-name">SPINFUSOR</span> <b id="weapon-ammo">15</b> <span id="pack-name">ENERGY</span></div>
+      <div id="health" class="bar"><div id="health-fill"></div><span>HP</span></div>
+      <div id="energy" class="bar"><div id="energy-fill"></div><span>JET</span></div>
+    </div>
+    <div id="crosshair"></div>
+    <div id="hitmark"></div>
+    <div id="dmg-dir"><i></i></div>
+    <div id="vignette"></div>
+    <div id="tbar"><span>TARGET</span><div><i></i></div></div>
+    <div id="toast"></div>
+    <div id="wp"><div class="wp-arrow"></div><div class="wp-label"></div></div>
+    <div id="banner"></div>
+    <canvas id="minimap"></canvas>
+    <div id="flag-icon">&#9873; FLAG</div>
+  </div>
+
+  <div id="touch">
+    <div id="stick"><div id="knob"></div></div>
+    <button id="btn-jet" data-btn="jet" data-look="1">JET</button>
+    <button id="btn-fire" data-btn="fire" data-look="1">FIRE</button>
+    <button id="btn-jump" data-btn="jump" data-look="1">JUMP<small>hold=ski</small></button>
+    <button id="btn-ski" data-btn="ski" data-look="1">SKI<small>toggle</small></button>
+    <button id="btn-wpn" class="small" data-btn="wpn">WPN<small>swap</small></button>
+    <button id="btn-pack" class="small" data-btn="pack">PACK<small>use</small></button>
+    <button id="btn-loadout" data-btn="loadout">GEAR</button>
+    <div id="sysbtns">
+      <button data-btn="view" title="Camera">CAM</button>
+      <button data-btn="reset" title="Respawn">&#8634;</button>
+      <button data-btn="pause" title="Pause">II</button>
+    </div>
+  </div>
+
+  <div id="menu">
+    <div class="panel">
+      <h1 id="menu-title">RIDGERUNNER</h1>
+      <p class="tag">ski &middot; jet &middot; grab the flag</p>
+      <p id="brief" class="brief"></p>
+      <div class="howto">
+        <div><b>Left thumb</b> move &nbsp;·&nbsp; <b>Right thumb</b> look</div>
+        <div><b>SKI</b> toggle = frictionless. Point downhill and let gravity work.</div>
+        <div><b>JET</b> hold for thrust. Drag on it to steer while you fly.</div>
+        <div><b>JUMP</b> tap to hop, hold to ski. <b>FIRE</b> also steers the view.</div>
+        <div><b>Disc jump:</b> jump, then fire at your feet. Stand on a <b>supply station</b> to heal, reload and swap gear.</div>
+        <div><b>Lightning Rifle</b> runs on jet energy and arcs between enemies (+50% while airborne). <b>Gravity Cannon</b> makes a black hole that pulls everyone in, you included. Slingshot with it.</div>
+        <div class="kb">Keyboard: WASD · mouse look · click fire · right-click/Shift jet · Space jump/ski · Q ski toggle · C/wheel swap · 1-3 weapon · F pack · I gear · V camera · R reset</div>
+        <div class="kb">Controller: L-stick move · R-stick look · RT fire · LT/LB jet · A jump/ski · X ski toggle · RB swap · B pack · D-pad up gear · Y camera</div>
+      </div>
+      <label class="row">Look sensitivity <input id="sens" type="range" min="0.3" max="2.5" step="0.05"><span id="sens-val">1.00</span></label>
+      <label class="row"><input id="invert" type="checkbox"> Invert look Y</label>
+      <label class="row" id="defenses-row"><input id="defenses" type="checkbox" checked> Base defenses (turrets + drones). Off = free ski</label>
+      <div class="buttons">
+        <button id="go">DROP IN</button>
+        <button id="restart" class="ghost" style="display:none">RESTART</button>
+        <button id="clear-best" class="ghost">Reset best</button>
+      </div>
+      <div class="modes">
+        <div class="sub">CAMPAIGN · SPINE VALLEY</div>
+        <div id="missions"></div>
+        <button id="to-ctf" class="ghost">Flag Run sandbox</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="loadout" class="hidden">
+    <div class="panel">
+      <h2>SUPPLY STATION</h2>
+      <div class="sub">WEAPONS <small>pick up to 3</small></div>
+      <div id="lo-weapons" class="chips"></div>
+      <div class="sub">PACK</div>
+      <div id="lo-packs" class="chips"></div>
+      <div id="lo-desc"></div>
+      <div class="buttons">
+        <button id="lo-equip">EQUIP</button>
+        <button id="lo-cancel" class="ghost">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="results" class="hidden">
+    <div class="panel">
+      <h1>VICTORY</h1>
+      <div class="stats"></div>
+      <div class="buttons">
+        <button id="res-next">NEXT MISSION</button>
+        <button id="res-retry" class="ghost">Retry</button>
+        <button id="res-menu" class="ghost">Flag Run</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="rotate"><div>&#8635;<br>Turn your phone sideways</div></div>
+  <div id="loading">Building the valley…</div>
+  <noscript>This demo needs JavaScript.</noscript>
+
+  <script type="module" src="js/main.js"></script>
+  <script>
+    // Surface load errors on the phone (no dev tools in Textastic/Safari).
+    window.addEventListener('error', function (e) {
+      var l = document.getElementById('loading');
+      if (l) l.textContent = 'Error: ' + e.message;
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,669 @@
+// Ridgerunner — Tribes-style ski & jet vertical slice.
+// Copyright (c) 2026 Jacob Cooper. All rights reserved.
+
+import * as THREE from 'three';
+import { CFG } from './config.js';
+import { Terrain } from './terrain.js';
+import { buildWorld } from './world.js';
+import { Player } from './physics.js';
+import { FlagRun, fmtTime } from './game.js';
+import { Input } from './input.js';
+import { Hud } from './hud.js';
+import { Sound } from './audio.js';
+import { OUTLINE_SHARED } from './render/toon.js';
+import { buildTerrainMesh } from './render/terrainMesh.js';
+import { buildStructures } from './render/structures.js';
+import { buildSky, buildClouds, buildFarMountains, buildRocks, buildTrees, PALETTE, SUN_DIR } from './render/environment.js';
+import { Flag, PlayerModel, Ghost } from './render/actors.js';
+import { Particles, SpeedStreaks, FX_SHARED } from './render/fx.js';
+import { COLORS } from './world.js';
+import { Loadout } from './loadout.js';
+import { Combat } from './combat.js';
+import { CombatView } from './render/combatView.js';
+import { LoadoutUI } from './loadoutUI.js';
+import { rushHeight, buildRushWorld } from './rushmap.js';
+import { RushMatch } from './match.js';
+import { MISSIONS, loadProgress, saveProgress } from './rush.js';
+
+// ---------------------------------------------------------------- mode
+// ./            -> Flag Run sandbox
+// ?mode=rush&m=2 -> Campaign mission 2 (Rush)
+const params = new URLSearchParams(location.search);
+const MODE = params.get('mode') === 'rush' ? 'rush' : 'ctf';
+const MISSION = MODE === 'rush' ? (MISSIONS.find((m) => m.id === +params.get('m')) || MISSIONS[0]) : null;
+const ATT = MISSION && MISSION.role === 'defend' ? 'red' : 'blue';
+
+// ---------------------------------------------------------------- renderer
+const canvas = document.getElementById('game');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.BasicShadowMap;   // hard-edged shadows suit the toon look
+
+const QUALITY = [2, 1.6, 1.3, 1.0];
+let qLevel = QUALITY.findIndex((q) => q <= Math.min(window.devicePixelRatio || 1, 2));
+if (qLevel < 0) qLevel = QUALITY.length - 1;
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(PALETTE.horizon.clone(), 260, 2600);
+scene.background = PALETTE.horizon.clone();
+
+const camera = new THREE.PerspectiveCamera(CFG.camera.fov, 1, 0.15, 6000);
+camera.rotation.order = 'YXZ';
+
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  const pr = QUALITY[qLevel];
+  renderer.setPixelRatio(pr);
+  renderer.setSize(w, h);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  OUTLINE_SHARED.uResolution.value.set(w * pr, h * pr);
+  OUTLINE_SHARED.uPx.value = pr;
+}
+window.addEventListener('resize', resize);
+window.addEventListener('orientationchange', () => setTimeout(resize, 250));
+resize();
+
+// ---------------------------------------------------------------- lights
+const hemi = new THREE.HemisphereLight(0xd9ebff, 0x6c7d58, 1.1);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff2dc, 2.3);
+sun.castShadow = true;
+const SH = 110;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -SH, right: SH, top: SH, bottom: -SH, near: 1, far: 1000 });
+sun.shadow.camera.updateProjectionMatrix();
+sun.shadow.bias = -0.0006;
+sun.shadow.normalBias = 0.45;
+scene.add(sun, sun.target);
+
+// ---------------------------------------------------------------- world
+const terrain = MODE === 'rush' ? new Terrain(rushHeight) : new Terrain();
+const world = MODE === 'rush' ? buildRushWorld(terrain, ATT, ATT === 'blue' ? 'red' : 'blue') : buildWorld(terrain);
+const flagsOn = !!world.flags;
+if (MODE === 'rush') document.body.classList.add('rush');
+
+const sky = buildSky();
+scene.add(sky);
+scene.add(buildFarMountains());
+const clouds = buildClouds();
+scene.add(clouds);
+scene.add(buildTerrainMesh(terrain));
+scene.add(buildStructures(world));
+scene.add(buildRocks(world.rocks));
+scene.add(buildTrees(world.trees));
+
+const blueFlag = new Flag(COLORS.blue);
+const redFlag = new Flag(COLORS.red);
+const flagHome = flagsOn ? {
+  blue: new THREE.Vector3(world.flags.blue.x, world.flags.blue.y + 1.1, world.flags.blue.z),
+  red: new THREE.Vector3(world.flags.red.x, world.flags.red.y + 1.1, world.flags.red.z),
+} : null;
+if (flagsOn) {
+  blueFlag.group.position.copy(flagHome.blue);
+  redFlag.group.position.copy(flagHome.red);
+  scene.add(blueFlag.group, redFlag.group);
+}
+
+const model = new PlayerModel(COLORS.blue);
+scene.add(model.group);
+const ghost = new Ghost();
+scene.add(ghost.group);
+
+const jetFx = new Particles(700, true);
+const dustFx = new Particles(520, false);
+scene.add(jetFx.points, dustFx.points);
+const streaks = new SpeedStreaks();
+scene.add(streaks.lines);
+
+// ---------------------------------------------------------------- game state
+const player = new Player();
+const game = new FlagRun(world);
+const input = new Input(canvas);
+const hud = new Hud(terrain, world);
+const sound = new Sound();
+const lo = new Loadout();
+const combat = new Combat(world, terrain);
+scene.add(camera); // the first-person weapon hangs off the camera
+const me = combat.addActor({ team: 'blue', p: player, lo, human: true, name: 'You' });
+const view = new CombatView(scene, camera, combat, { jet: jetFx, dust: dustFx });
+const loUI = new LoadoutUI();
+const match = MODE === 'rush' ? new RushMatch(world, terrain, combat, MISSION, me) : null;
+if (match) for (const b of match.bots) view.addActorModel(b);
+let resultsShown = false;
+let shake = 0;
+
+let thirdPerson = false;
+let running = false;
+let started = false;
+let camY = null;
+
+function respawn() {
+  if (match) {
+    if (!match.humanCanRespawn()) return false;
+    match.respawnHuman();
+  } else {
+    lo.applyTo(player);
+    player.spawn(world.spawn, world.spawn.yaw);
+    game.reset();
+    combat.resetHuman();
+  }
+  camY = null;
+  return true;
+}
+respawn();
+
+// ---------------------------------------------------------------- menu
+const menu = document.getElementById('menu');
+const menuTitle = document.getElementById('menu-title');
+const goBtn = document.getElementById('go');
+const sensEl = document.getElementById('sens');
+const sensVal = document.getElementById('sens-val');
+const invEl = document.getElementById('invert');
+sensEl.value = input.settings.sens;
+sensVal.textContent = (+input.settings.sens).toFixed(2);
+invEl.checked = !!input.settings.invertY;
+sensEl.addEventListener('input', () => {
+  input.settings.sens = +sensEl.value;
+  sensVal.textContent = (+sensEl.value).toFixed(2);
+  input.saveSettings();
+});
+invEl.addEventListener('change', () => { input.settings.invertY = invEl.checked; input.saveSettings(); });
+const defEl = document.getElementById('defenses');
+defEl.checked = input.settings.defenses !== false;
+combat.enabled = defEl.checked;
+defEl.addEventListener('change', () => {
+  combat.enabled = defEl.checked;
+  input.settings.defenses = defEl.checked;
+  input.saveSettings();
+  combat.proj = combat.proj.filter((p) => p.owner === me);
+});
+document.getElementById('clear-best').addEventListener('click', () => {
+  game.clearBest();
+  document.getElementById('clear-best').textContent = 'Cleared';
+});
+document.getElementById('restart').addEventListener('click', () => { respawn(); resume(); });
+
+function resume() {
+  sound.init();
+  sound.resume();
+  menu.classList.add('hidden');
+  running = true;
+  if (!started) {
+    started = true;
+    if (match) {
+      const att = me.team === match.mode.attTeam;
+      hud.banner(`${att ? 'ATTACK' : 'DEFEND'} &middot; ${MISSION.name.toUpperCase()}<br><small>${att ? 'arm the objectives, then protect the charge' : 'guard the objectives, disarm any charge'}</small>`, 4);
+    } else {
+      hud.banner('SKI DOWNHILL &middot; JET OFF THE CRESTS<br><small>grab the red flag, bring it home &middot; knock out their generators</small>', 3.5);
+    }
+  }
+  input.requestLock();
+}
+function pause() {
+  running = false;
+  input.releaseAll();
+  sound.suspend();
+  menuTitle.textContent = MISSION ? `PAUSED · ${MISSION.name.toUpperCase()}` : 'PAUSED';
+  goBtn.textContent = 'RESUME';
+  document.getElementById('restart').style.display = '';
+  menu.classList.remove('hidden');
+  if (document.pointerLockElement) document.exitPointerLock();
+}
+goBtn.addEventListener('click', resume);
+
+// Campaign / mode picker.
+(function buildModeMenu() {
+  const pr = loadProgress();
+  const box = document.getElementById('missions');
+  for (const m of MISSIONS) {
+    const locked = m.id > pr.unlocked;
+    const done = pr.results[m.id] && pr.results[m.id].won;
+    const b = document.createElement('button');
+    b.className = `mission ${locked ? 'locked' : ''} ${MISSION && MISSION.id === m.id ? 'current' : ''}`;
+    b.innerHTML = `<i>${m.id}</i><b>${m.name}</b><small>${m.role === 'attack' ? 'ATTACK' : 'DEFEND'}${done ? ' · ✓' : ''}${locked ? ' · locked' : ''}</small>`;
+    b.disabled = locked;
+    b.addEventListener('click', () => { location.search = `?mode=rush&m=${m.id}`; });
+    box.appendChild(b);
+  }
+  const ctf = document.getElementById('to-ctf');
+  ctf.textContent = MODE === 'ctf' ? 'Flag Run (playing)' : 'Flag Run sandbox';
+  ctf.addEventListener('click', () => { if (MODE !== 'ctf') location.search = ''; });
+  if (MISSION) {
+    menuTitle.textContent = `MISSION ${MISSION.id}: ${MISSION.name.toUpperCase()}`;
+    document.querySelector('.panel .tag').textContent = `${MISSION.role === 'attack' ? 'ATTACK' : 'DEFEND'} · rush · ${MISSION.tickets} tickets · ${MISSION.allies} allies vs ${MISSION.enemies}`;
+    document.getElementById('brief').textContent = MISSION.brief;
+    document.getElementById('defenses-row').style.display = 'none';
+    document.getElementById('clear-best').style.display = 'none';
+  }
+})();
+document.addEventListener('visibilitychange', () => { if (document.hidden && running) pause(); });
+document.addEventListener('pointerlockchange', () => {
+  if (!document.pointerLockElement && running && !loUI.isOpen && matchMedia('(pointer: fine)').matches && !input.usingPad) pause();
+});
+
+// ---------------------------------------------------------------- camera
+let fov = CFG.camera.fov;
+let landDip = 0;
+let bobPhase = 0;
+let roll = 0;
+const tmpV = new THREE.Vector3();
+const tmpN = { x: 0, y: 1, z: 0 };
+
+function updateCamera(dt) {
+  const p = player.pos;
+  const eyeY = p.y + CFG.player.eye;
+  if (camY === null) camY = eyeY;
+  camY += (eyeY - camY) * Math.min(1, dt * 30);
+  if (Math.abs(eyeY - camY) > 0.5) camY = eyeY - Math.sign(eyeY - camY) * 0.5;
+
+  const sp = player.speed;
+  let bob = 0;
+  if (player.grounded) {
+    if (player.skiing && sp > 4) {
+      bobPhase += dt * 2.4 * Math.PI * 2;
+      bob = Math.sin(bobPhase) * 0.055 * Math.min(sp / 25, 1);
+    } else if (player.hSpeed > 2) {
+      bobPhase += dt * player.hSpeed * 0.75;
+      bob = Math.abs(Math.sin(bobPhase)) * 0.07 - 0.035;
+    }
+  }
+  landDip = Math.max(0, landDip - dt * 3);
+
+  // Lean the horizon a touch when carving.
+  const rx = Math.cos(player.yaw), rz = -Math.sin(player.yaw);
+  const side = player.vel.x * rx + player.vel.z * rz;
+  const targetRoll = player.grounded && player.skiing ? -Math.max(-1, Math.min(1, side / 30)) * 0.05 : 0;
+  roll += (targetRoll - roll) * Math.min(1, dt * 6);
+
+  const targetFov = CFG.camera.fov + CFG.camera.fovBoost * THREE.MathUtils.smoothstep(sp, 12, 85);
+  fov += (targetFov - fov) * Math.min(1, dt * 4);
+  if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
+
+  camera.rotation.set(player.pitch, player.yaw, roll);
+  if (!thirdPerson) {
+    camera.position.set(p.x, camY + bob - landDip, p.z);
+  } else {
+    const cp = Math.cos(player.pitch);
+    const fx = -Math.sin(player.yaw) * cp, fy = Math.sin(player.pitch), fz = -Math.cos(player.yaw) * cp;
+    const d = CFG.camera.thirdPersonDist;
+    let x = p.x - fx * d, y = camY + 0.6 - fy * d - landDip, z = p.z - fz * d;
+    const g = terrain.sample(x, z, tmpN) + 0.7;
+    if (y < g) y = g;
+    camera.position.set(x, y, z);
+  }
+  // Explosion / hit shake.
+  if (shake > 0.001) {
+    camera.position.x += (Math.random() - 0.5) * shake;
+    camera.position.y += (Math.random() - 0.5) * shake;
+    camera.position.z += (Math.random() - 0.5) * shake;
+    shake *= Math.pow(0.004, dt);
+  }
+  camera.updateMatrixWorld();
+  // Keep the camera out of hillsides in first person too.
+  const gh = terrain.height(camera.position.x, camera.position.z) + 0.35;
+  if (camera.position.y < gh) { camera.position.y = gh; camera.updateMatrixWorld(); }
+}
+
+// ---------------------------------------------------------------- shooting
+const _aim = new THREE.Vector3(), _org = new THREE.Vector3(), _dir = new THREE.Vector3();
+function fireWeapon() {
+  const cp = Math.cos(player.pitch);
+  const fx = -Math.sin(player.yaw) * cp, fy = Math.sin(player.pitch), fz = -Math.cos(player.yaw) * cp;
+  const rx = Math.cos(player.yaw), rz = -Math.sin(player.yaw);
+  // Where is the crosshair pointing? March the terrain to find out.
+  const c = camera.position;
+  let dist = 400;
+  for (let d = 4; d < 400; d += 4) {
+    if (c.y + fy * d < terrain.height(c.x + fx * d, c.z + fz * d)) { dist = d; break; }
+  }
+  _aim.set(c.x + fx * dist, c.y + fy * dist, c.z + fz * dist);
+  if (!thirdPerson) _org.set(c.x + rx * 0.22 + fx * 0.5, c.y - 0.16 + fy * 0.5, c.z + rz * 0.22 + fz * 0.5);
+  else _org.set(player.pos.x + rx * 0.35 + fx * 0.6, player.pos.y + 1.5 + fy * 0.6, player.pos.z + rz * 0.35 + fz * 0.6);
+  _dir.subVectors(_aim, _org).normalize();
+  const id = lo.weapon.id;
+  if (combat.tryFire(me, _org, _dir)) {
+    view.kick(id);
+    const col = view.C[id];
+    for (let i = 0; i < 4; i++) {
+      jetFx.spawn(_org.x + _dir.x * 0.3, _org.y + _dir.y * 0.3, _org.z + _dir.z * 0.3,
+        _dir.x * 6 + (Math.random() - 0.5) * 3, _dir.y * 6 + (Math.random() - 0.5) * 3, _dir.z * 6 + (Math.random() - 0.5) * 3,
+        0.08, id === 'chain' ? 0.12 : 0.25, 0.05, col, 1, 0, 0);
+    }
+  }
+}
+
+function distTo(e) { return Math.hypot(e.x - player.pos.x, e.y - player.pos.y, e.z - player.pos.z); }
+
+function handleCombatEvent(e) {
+  view.handle(e);
+  switch (e.type) {
+    case 'fire':
+      if (e.human) sound.sfx(`fire_${e.weapon}`);
+      else { const d = distTo(e); if (d < 150) sound.sfx('enemy_fire', 0.6 * (1 - d / 150)); }
+      break;
+    case 'enemyFire': { const d = distTo(e); if (d < 220) sound.sfx('enemy_fire', 1 - d / 220); break; }
+    case 'explode': {
+      const d = distTo(e);
+      if (e.r > 0) sound.boom(d, e.r >= 12);
+      shake = Math.max(shake, Math.max(0, 1 - d / (e.r * 4 + 12)) * (0.12 + e.r * 0.03));
+      break;
+    }
+    case 'hit': hud.hitmark(false); sound.sfx('hit'); hud.target(e.kind === 'actor' ? e.name.toUpperCase() : e.kind, e.frac); break;
+    case 'kill': {
+      hud.hitmark(true);
+      hud.target(e.kind === 'actor' ? e.name.toUpperCase() : e.kind, 0);
+      sound.sfx(e.midair ? 'midair' : 'kill');
+      const names = { drone: 'SENTRY DRONE', turret: 'TURRET', gen: 'GENERATOR', objective: 'OBJECTIVE' };
+      if (e.kind === 'actor') hud.feed(`<b>You</b> &rarr; ${e.name}${e.midair ? ' &middot; MIDAIR' : ''}`, e.midair ? 'gold' : 'mine');
+      else hud.feed(`<b>${names[e.kind] || e.kind}</b> destroyed`, e.midair ? 'gold' : '');
+      if (e.midair) hud.banner('MIDAIR!', 1.2, 'gold');
+      break;
+    }
+    case 'actorDeath':
+      if (match && !(e.attacker && e.attacker.human) && !e.actor.human) {
+        const who = e.attacker && e.attacker !== e.actor ? e.attacker.name : 'terrain';
+        hud.feed(`${who} &rarr; ${e.actor.name}`, e.actor.team === me.team ? 'loss' : '');
+      }
+      break;
+    case 'immune': hud.toast('NOT ACTIVE YET — HIT THE CURRENT SECTOR', 1); break;
+    case 'power':
+      hud.banner(e.on ? 'ENEMY POWER RESTORED<br><small>turrets back online</small>' : 'GENERATORS DOWN<br><small>turrets offline</small>', 2.4, e.on ? 'red' : 'blue');
+      break;
+    case 'hurt': hud.hurt(player, e.sx, e.sz, false); sound.sfx('hurt'); shake = Math.max(shake, 0.12); break;
+    case 'shieldHit': hud.hurt(player, e.sx, e.sz, true); sound.sfx('shieldHit'); break;
+    case 'shield': hud.toast(e.on ? 'SHIELD ON' : 'SHIELD OFF'); break;
+    case 'death':
+      player.vel.x = player.vel.y = player.vel.z = 0;
+      player.jetting = false;
+      sound.sfx('death');
+      hud.banner(`DESTROYED${e.killer ? `<br><small>by ${e.killer}</small>` : ''}`, 2, 'red');
+      if (!match) {
+        if (game.carrying) hud.feed('red flag returned');
+        game.carrying = false;
+        game.state = 'ready';
+      }
+      break;
+    case 'respawn':
+      if (respawn()) hud.toast(match ? 'REDEPLOYED' : 'RESPAWNED AT BASE');
+      else hud.banner('OUT OF TICKETS<br><small>your team is on its own</small>', 3, 'red');
+      break;
+    case 'station':
+      sound.sfx('station');
+      hud.toast(matchMedia('(pointer: fine)').matches ? 'RESUPPLIED · press I to change gear' : 'RESUPPLIED · tap GEAR to change loadout', 2);
+      break;
+    case 'deploy': sound.sfx('deploy'); hud.toast('SUPPLY STATION DEPLOYED'); break;
+    case 'msg': hud.toast(e.text); break;
+    case 'empty': sound.sfx('empty'); hud.toast('OUT OF AMMO — swap or resupply', 1.2); break;
+    case 'bounce': sound.sfx('bounce'); break;
+    default: break;
+  }
+}
+
+// ---------------------------------------------------------------- Rush events
+function handleModeEvent(e) {
+  if (!match) return;
+  const att = me.team === match.mode.attTeam;
+  switch (e.type) {
+    case 'progress': hud.progress(e); break;
+    case 'armed':
+      sound.sfx('grab');
+      hud.banner(att ? `${e.obj.id} ARMED<br><small>protect the charge!</small>` : `${e.obj.id} ARMED<br><small>get on it and disarm!</small>`, 2.4, att ? 'gold' : 'red');
+      break;
+    case 'disarmed':
+      sound.sfx('station');
+      hud.banner(`${e.obj.id} DISARMED`, 2, att ? 'red' : 'blue');
+      break;
+    case 'objDestroyed': {
+      const d = Math.hypot(e.obj.x - player.pos.x, e.obj.z - player.pos.z);
+      sound.boom(d, true);
+      shake = Math.max(shake, Math.max(0, 1 - d / 200) * 0.6);
+      hud.banner(`${e.obj.id} DESTROYED`, 2.4, att ? 'gold' : 'red');
+      break;
+    }
+    case 'sector':
+      sound.sfx('capture');
+      hud.banner(`SECTOR ${e.sector + 1}<br><small>${att ? 'push forward — new spawn unlocked' : 'fall back to the next line!'}</small>`, 3, att ? 'blue' : 'red');
+      break;
+    case 'end': setTimeout(() => showResults(e.winner === me.team), 2200); break;
+    default: break;
+  }
+}
+
+function showResults(won) {
+  if (resultsShown) return;
+  resultsShown = true;
+  running = false;
+  input.releaseAll();
+  sound.suspend();
+  if (document.pointerLockElement) document.exitPointerLock();
+  const pr = loadProgress();
+  if (won) {
+    pr.unlocked = Math.max(pr.unlocked, MISSION.id + 1);
+    const prev = pr.results[MISSION.id];
+    pr.results[MISSION.id] = { won: true, kills: Math.max(me.kills, prev ? prev.kills : 0) };
+  }
+  saveProgress(pr);
+  const next = MISSIONS.find((m) => m.id === MISSION.id + 1);
+  const el = document.getElementById('results');
+  const mins = Math.floor(match.mode.time / 60), secs = Math.floor(match.mode.time % 60);
+  el.querySelector('h1').textContent = won ? 'VICTORY' : 'DEFEAT';
+  el.querySelector('h1').className = won ? 'win' : 'lose';
+  el.querySelector('.stats').innerHTML =
+    `<div><b>${me.kills}</b>kills</div><div><b>${me.midairs}</b>midairs</div><div><b>${me.deaths}</b>deaths</div>`
+    + `<div><b>${match.mode.tickets}</b>tickets left</div><div><b>${mins}:${String(secs).padStart(2, '0')}</b>time</div>`;
+  const nextBtn = document.getElementById('res-next');
+  nextBtn.style.display = won && next ? '' : 'none';
+  if (next) nextBtn.onclick = () => { location.search = `?mode=rush&m=${next.id}`; };
+  document.getElementById('res-retry').onclick = () => { location.reload(); };
+  document.getElementById('res-menu').onclick = () => { location.search = ''; };
+  el.classList.remove('hidden');
+}
+
+function openLoadout() {
+  input.releaseAll();
+  if (document.pointerLockElement) document.exitPointerLock();
+  loUI.open(lo, (applied) => {
+    if (applied) { lo.applyTo(player); player.energy = player.energyMax; sound.sfx('swap'); hud.toast('GEAR EQUIPPED'); }
+    input.releaseAll();
+    input.requestLock();
+  });
+}
+
+// Shadow camera follows the player, snapped to texels to stop shimmering.
+const UP = new THREE.Vector3(0, 1, 0);
+const lightFwd = SUN_DIR.clone().negate();
+const lightRight = new THREE.Vector3().crossVectors(lightFwd, UP).normalize();
+const lightUp = new THREE.Vector3().crossVectors(lightRight, lightFwd).normalize();
+function updateSun() {
+  const c = tmpV.set(player.pos.x, player.pos.y, player.pos.z);
+  const texel = (2 * SH) / sun.shadow.mapSize.x;
+  const r = Math.round(c.dot(lightRight) / texel) * texel;
+  const u = Math.round(c.dot(lightUp) / texel) * texel;
+  const f = c.dot(lightFwd);
+  const s = new THREE.Vector3()
+    .addScaledVector(lightRight, r)
+    .addScaledVector(lightUp, u)
+    .addScaledVector(lightFwd, f);
+  sun.target.position.copy(s);
+  sun.position.copy(s).addScaledVector(SUN_DIR, 450);
+  sun.target.updateMatrixWorld();
+}
+
+// ---------------------------------------------------------------- FX helpers
+const C_JET = new THREE.Color(0x8fe9ff);
+const C_JET2 = new THREE.Color(0xffd27a);
+const C_SNOW = new THREE.Color(0xf4f7fb);
+const C_DUST = new THREE.Color(0xd9d2bf);
+
+function spawnFx(dt) {
+  const p = player.pos, v = player.vel;
+  const bx = Math.sin(player.yaw) * 0.45, bz = Math.cos(player.yaw) * 0.45; // behind the back
+  if (player.jetting) {
+    const n = Math.ceil(dt * 120);
+    for (let i = 0; i < n; i++) {
+      const s = (i % 2 ? -0.16 : 0.16);
+      const x = p.x + bx + Math.cos(player.yaw) * s, z = p.z + bz - Math.sin(player.yaw) * s;
+      jetFx.spawn(
+        x, p.y + 0.7, z,
+        v.x * 0.6 + (Math.random() - 0.5) * 2, v.y * 0.6 - 12 - Math.random() * 6, v.z * 0.6 + (Math.random() - 0.5) * 2,
+        0.35 + Math.random() * 0.2, 0.35, 1.1, Math.random() < 0.7 ? C_JET : C_JET2, 0.9, 0, 2.5,
+      );
+    }
+  }
+  if (match) {
+    for (const b of match.bots) {
+      if (b.dead || !b.p.jetting) continue;
+      const q = b.p.pos;
+      if (Math.abs(q.x - p.x) > 200 || Math.abs(q.z - p.z) > 200) continue;
+      jetFx.spawn(q.x + Math.sin(b.p.yaw) * 0.45, q.y + 0.7, q.z + Math.cos(b.p.yaw) * 0.45,
+        b.p.vel.x * 0.6, b.p.vel.y * 0.6 - 12, b.p.vel.z * 0.6, 0.3, 0.35, 1, b.team === 'red' ? C_JET2 : C_JET, 0.9, 0, 2.5);
+    }
+  }
+  const sp = player.speed;
+  if (player.grounded && player.skiing && sp > 10) {
+    const n = Math.min(4, Math.ceil(sp / 18));
+    for (let i = 0; i < n; i++) {
+      const h = terrain.sample(p.x, p.z, tmpN);
+      const isSnow = h > 140 && tmpN.y > 0.58;
+      dustFx.spawn(
+        p.x + (Math.random() - 0.5) * 1.2, p.y + 0.15, p.z + (Math.random() - 0.5) * 1.2,
+        -v.x * 0.15 + (Math.random() - 0.5) * 4, 2 + Math.random() * 3 + sp * 0.04, -v.z * 0.15 + (Math.random() - 0.5) * 4,
+        0.5 + Math.random() * 0.4, 0.4, 1.4, isSnow ? C_SNOW : C_DUST, 0.85, 9, 1.5,
+      );
+    }
+  }
+}
+
+function landFx(impact) {
+  const p = player.pos;
+  const n = Math.min(24, Math.floor(impact));
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, s = 3 + Math.random() * impact * 0.3;
+    dustFx.spawn(p.x, p.y + 0.2, p.z, Math.cos(a) * s, 1 + Math.random() * 3, Math.sin(a) * s,
+      0.5 + Math.random() * 0.3, 0.6, 1.8, C_DUST, 0.8, 6, 3);
+  }
+}
+
+// ---------------------------------------------------------------- loop
+let last = performance.now();
+let t = 0;
+let perfAcc = 0, perfFrames = 0, perfClock = 0;
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  let dt = (now - last) / 1000;
+  last = now;
+  if (dt > 0.05) dt = 0.05;
+  if (dt <= 0) dt = 1 / 60;
+
+  if (running && !loUI.isOpen) {
+    t += dt;
+    const inp = input.read(dt);
+    if (inp.pause) { pause(); }
+    if (inp.view) thirdPerson = !thirdPerson;
+    if (inp.reset) {
+      if (match) { if (!combat.dead) combat.hurt(me, 999, player.pos.x, player.pos.y, player.pos.z); }
+      else { respawn(); hud.banner('RESET', 1); }
+    }
+    if (inp.loadout) {
+      if (combat.onStation && !combat.dead) openLoadout();
+      else hud.toast('STAND ON A SUPPLY STATION TO CHANGE GEAR');
+    }
+    if (inp.next) { lo.cycle(1); sound.sfx('swap'); }
+    if (inp.select >= 0) { lo.select(inp.select); sound.sfx('swap'); }
+    if (inp.pack) combat.usePack(me);
+
+    player.yaw -= inp.lookX;
+    player.pitch = Math.max(-1.45, Math.min(1.45, player.pitch - inp.lookY));
+
+    if (!combat.dead) {
+      player.update(dt, inp, world, terrain);
+      if (inp.fire) fireWeapon();
+    } else {
+      player.events.land = 0; player.events.jump = false;
+    }
+    if (match) {
+      const r = match.update(dt);
+      for (const e of r.combat) handleCombatEvent(e);
+      for (const e of r.mode) handleModeEvent(e);
+    } else {
+      for (const e of combat.update(dt)) handleCombatEvent(e);
+    }
+
+    if (player.events.jump) sound.sfx('jump');
+    if (player.events.land > 7) {
+      sound.sfx('land', player.events.land);
+      landDip = Math.min(0.45, player.events.land * 0.012);
+      if (player.events.land > 12) landFx(player.events.land);
+    }
+
+    for (const e of (combat.dead || match ? [] : game.update(dt, player))) {
+      if (e.type === 'start') sound.sfx('start');
+      if (e.type === 'grab') {
+        sound.sfx('grab');
+        hud.banner(`FLAG TAKEN <b>${fmtTime(e.split)}</b><br><small>get it home!</small>`, 2.2, 'red');
+      }
+      if (e.type === 'capture') {
+        sound.sfx('capture');
+        if (e.isBest) sound.sfx('best');
+        hud.banner(`CAPTURED <b>${fmtTime(e.time)}</b><br><small>${e.isBest ? 'NEW BEST RUN!' : `best ${fmtTime(game.best)}`}</small>`, 3.2, e.isBest ? 'gold' : 'blue');
+      }
+    }
+
+    spawnFx(dt);
+  }
+
+  // Flags.
+  if (flagsOn) blueFlag.update(t);
+  if (!flagsOn) { /* Rush has no flags */ } else if (game.carrying) {
+    const bx = Math.sin(player.yaw), bz = Math.cos(player.yaw);
+    redFlag.group.position.set(player.pos.x + bx * 0.55, player.pos.y + 0.2, player.pos.z + bz * 0.55);
+    redFlag.group.rotation.y = player.yaw - Math.PI / 2; // cloth trails behind
+    redFlag.group.visible = thirdPerson;
+    redFlag.beam.visible = false;
+    redFlag.update(t, player.speed);
+  } else {
+    redFlag.group.position.copy(flagHome.red);
+    redFlag.group.rotation.y = 0;
+    redFlag.group.visible = true;
+    redFlag.beam.visible = true;
+    redFlag.update(t);
+  }
+
+  model.group.visible = thirdPerson && !combat.dead;
+  model.update(player, t);
+  view.update(dt, t, player, lo, !thirdPerson && !combat.dead);
+  ghost.set(!match && game.state === 'running' ? game.ghostAt(game.t) : null);
+
+  updateCamera(dt);
+  updateSun();
+  sky.position.copy(camera.position);
+  clouds.rotation.y = t * 0.0025;
+
+  jetFx.update(dt);
+  dustFx.update(dt);
+  streaks.update(camera.position, player.vel, player.speed);
+  FX_SHARED.uScale.value = (renderer.domElement.height) / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
+
+  hud.update(dt, player, match ? null : game, camera, THREE, combat, lo);
+  if (match) hud.rush(dt, match, camera, THREE);
+  sound.update(player, player.grounded);
+
+  renderer.render(scene, camera);
+
+  // Adaptive resolution: step down if we can't hold ~50 fps.
+  if (running) {
+    perfAcc += dt; perfFrames++; perfClock += dt;
+    if (perfClock > 2.5) {
+      const avg = perfAcc / perfFrames;
+      if (avg > 1 / 50 && qLevel < QUALITY.length - 1 && t > 4) { qLevel++; resize(); }
+      perfAcc = 0; perfFrames = 0; perfClock = 0;
+    }
+  }
+}
+requestAnimationFrame(frame);
+
+document.getElementById('loading').remove();
+// Handy for poking at things from a desktop console.
+window.__rr = { player, combat, lo, game, world, match, me };

@@ -1,0 +1,148 @@
+// Sky, sun, clouds, distant mountains, rocks and trees.
+
+import * as THREE from 'three';
+import { toonMaterial, outlineMaterial, smoothHullGeometry, mergeGeometries, paint } from './toon.js';
+import { mulberry32 } from '../noise.js';
+
+export const PALETTE = {
+  skyTop: new THREE.Color(0x3d7fd9),
+  horizon: new THREE.Color(0xcfe3f2),
+  ground: new THREE.Color(0x8fa3b3),
+};
+export const SUN_DIR = new THREE.Vector3(0.55, 0.72, 0.42).normalize();
+
+export function buildSky() {
+  const mat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTop: { value: PALETTE.skyTop },
+      uHorizon: { value: PALETTE.horizon },
+      uBottom: { value: PALETTE.ground },
+      uSun: { value: SUN_DIR },
+    },
+    vertexShader: /* glsl */`
+      varying vec3 vDir;
+      void main() {
+        vDir = position;
+        vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        gl_Position = p.xyww;
+      }`,
+    fragmentShader: /* glsl */`
+      uniform vec3 uTop, uHorizon, uBottom, uSun;
+      varying vec3 vDir;
+      void main() {
+        vec3 d = normalize(vDir);
+        float h = d.y;
+        vec3 col = mix(uHorizon, uTop, smoothstep(0.02, 0.5, h));
+        col = mix(col, uBottom, smoothstep(0.0, -0.15, h));
+        float s = dot(d, normalize(uSun));
+        col = mix(col, vec3(1.0, 0.98, 0.9), step(0.9965, s));        // hard sun disc
+        col = mix(col, col * 1.12 + 0.04, step(0.985, s) * (1.0 - step(0.9965, s))); // toon halo ring
+        gl_FragColor = vec4(col, 1.0);
+        #include <colorspace_fragment>
+      }`,
+    side: THREE.BackSide,
+    depthWrite: false,
+    fog: false,
+  });
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), mat);
+  mesh.renderOrder = -10;
+  mesh.frustumCulled = false;
+  return mesh;
+}
+
+export function buildClouds() {
+  const rnd = mulberry32(7);
+  const parts = [], hulls = [];
+  for (let c = 0; c < 16; c++) {
+    const a = rnd() * Math.PI * 2, r = 300 + rnd() * 1300;
+    const cx = Math.cos(a) * r, cz = Math.sin(a) * r, cy = 330 + rnd() * 120;
+    const blobs = 4 + Math.floor(rnd() * 4);
+    for (let b = 0; b < blobs; b++) {
+      const s = 18 + rnd() * 26;
+      const g = new THREE.IcosahedronGeometry(1, 0);
+      const M = new THREE.Matrix4().compose(
+        new THREE.Vector3(cx + (rnd() - 0.5) * 90, cy + (rnd() - 0.3) * 14, cz + (rnd() - 0.5) * 50),
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rnd() * 6, 0)),
+        new THREE.Vector3(s * 1.4, s * 0.62, s),
+      );
+      const hg = smoothHullGeometry(g);
+      g.applyMatrix4(M); hg.applyMatrix4(M);
+      parts.push(paint(g, 0xffffff)); hulls.push(hg);
+    }
+  }
+  const group = new THREE.Group();
+  const mat = toonMaterial({ vertexColors: true, flatShading: true, emissive: 0x8a96a8 });
+  group.add(new THREE.Mesh(mergeGeometries(parts), mat));
+  group.add(new THREE.Mesh(mergeGeometries(hulls), outlineMaterial(0x5c6b80, 1.5, 3000)));
+  return group;
+}
+
+export function buildFarMountains() {
+  const rnd = mulberry32(21);
+  const parts = [];
+  const low = new THREE.Color(0x6d7f98), snow = new THREE.Color(0xe9eff6);
+  for (let i = 0; i < 46; i++) {
+    const a = (i / 46) * Math.PI * 2 + rnd() * 0.1;
+    const d = 1500 + rnd() * 900;
+    const hgt = 260 + rnd() * 420, rad = 260 + rnd() * 300;
+    const g = new THREE.ConeGeometry(rad, hgt, 5 + Math.floor(rnd() * 3), 2);
+    g.translate(0, hgt / 2 - 60, 0);
+    g.rotateY(rnd() * 6);
+    g.translate(Math.cos(a) * d, 0, Math.sin(a) * d);
+    const p = g.attributes.position;
+    const col = new Float32Array(p.count * 3);
+    for (let k = 0; k < p.count; k++) {
+      const t = (p.getY(k) + 60) / hgt;
+      const c = t > 0.55 ? snow : low;
+      col[k * 3] = c.r; col[k * 3 + 1] = c.g; col[k * 3 + 2] = c.b;
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    parts.push(g.toNonIndexed());
+  }
+  const geo = mergeGeometries(parts);
+  const mesh = new THREE.Mesh(geo, toonMaterial({ vertexColors: true, flatShading: true }));
+  // Big ground plane so you never see "under" the world from high up.
+  const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(14000, 14000).rotateX(-Math.PI / 2).translate(0, -40, 0),
+    new THREE.MeshBasicMaterial({ color: 0x7d9468 }),
+  );
+  const group = new THREE.Group();
+  group.add(mesh, ground);
+  return group;
+}
+
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _s = new THREE.Vector3();
+
+export function buildRocks(rocks) {
+  const g = new THREE.DodecahedronGeometry(1, 0);
+  const mat = toonMaterial({ color: 0x8c837b, flatShading: true });
+  const mesh = new THREE.InstancedMesh(g, mat, rocks.length);
+  const hull = new THREE.InstancedMesh(smoothHullGeometry(g), outlineMaterial(0x1a1f2a, 1.8, 600), rocks.length);
+  rocks.forEach((r, i) => {
+    _e.set(0.3 * Math.sin(i), r.rot, 0.2 * Math.cos(i * 3));
+    _m.compose(_v.set(r.x, r.y, r.z), _q.setFromEuler(_e), _s.set(r.r, r.r * r.squash, r.r * 1.1));
+    mesh.setMatrixAt(i, _m); hull.setMatrixAt(i, _m);
+  });
+  mesh.castShadow = true; mesh.receiveShadow = true;
+  const group = new THREE.Group();
+  group.add(mesh, hull);
+  return group;
+}
+
+export function buildTrees(trees) {
+  const trunk = paint(new THREE.CylinderGeometry(0.32, 0.5, 3, 5).translate(0, 1.5, 0), 0x6b4a33);
+  const c1 = paint(new THREE.ConeGeometry(3.0, 6, 7).translate(0, 5.2, 0), 0x2f6b3a);
+  const c2 = paint(new THREE.ConeGeometry(2.1, 4.6, 7).translate(0, 8.0, 0), 0x3f8a46);
+  const geo = mergeGeometries([trunk, c1, c2]);
+  const hullGeo = mergeGeometries([smoothHullGeometry(c1), smoothHullGeometry(c2)]);
+  const mesh = new THREE.InstancedMesh(geo, toonMaterial({ vertexColors: true, flatShading: true }), trees.length);
+  const hull = new THREE.InstancedMesh(hullGeo, outlineMaterial(0x14201a, 1.8, 600), trees.length);
+  trees.forEach((t, i) => {
+    _m.compose(_v.set(t.x, t.y - 0.3, t.z), _q.setFromEuler(_e.set(0, i * 2.39, 0)), _s.set(t.s, t.s, t.s));
+    mesh.setMatrixAt(i, _m); hull.setMatrixAt(i, _m);
+  });
+  mesh.castShadow = true; mesh.receiveShadow = true;
+  const group = new THREE.Group();
+  group.add(mesh, hull);
+  return group;
+}

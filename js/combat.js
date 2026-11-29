@@ -1,0 +1,639 @@
+// Combat for any number of actors on two teams.
+// Projectiles, hitscan lightning, gravity wells, splash + knockback,
+// health/shields/packs, supply stations, and static defenses
+// (turrets, generators, drones, objectives). Pure JS — no Three.
+//
+// The human is just another actor (combat.human). Events are returned from
+// update() for FX/HUD; "human-centric" events (hurt, death, hit, kill) are
+// only emitted for things that involve the human.
+
+import { GRAV_BLAST } from './loadout.js';
+
+export const ENEMY_WEAPONS = {
+  plasma: { id: 'plasma', color: 0xff9a3c, speed: 72, inherit: 0, grav: 0, radius: 0.45, life: 3.5, splash: 5, dmg: 15, imp: 11, explodeOnExpire: false },
+  edisc: { id: 'edisc', color: 0xff5a5a, speed: 56, inherit: 0, grav: 0, radius: 0.35, life: 4, splash: 6.5, dmg: 17, imp: 14, explodeOnExpire: false },
+};
+
+const PAD = { drone: 1.5, turret: 1.3, gen: 2.6, objective: 2.0 };
+
+export class Combat {
+  constructor(world, terrain) {
+    this.world = world;
+    this.terrain = terrain;
+    this.enabled = true;          // defenses on/off (Free Ski)
+    this.proj = [];
+    this.wells = [];
+    this.ev = [];
+    this.time = 0;
+    this.actors = [];
+    this.human = null;
+    this.deployed = null;
+
+    const D = world.defense;
+    this.gens = D.gens.map((g, i) => ({ ...g, kind: 'gen', i, hp: 300, max: 300, alive: true, respawn: 0, respawnTime: 60, enabled: true }));
+    this.turrets = D.turrets.map((t, i) => ({ ...t, kind: 'turret', i, hp: 130, max: 130, alive: true, respawn: 0, respawnTime: t.respawnTime ?? 40, cool: 1 + i * 0.6, yaw: 0, pitch: 0, enabled: true }));
+    this.drones = D.drones.map((d, i) => ({ ...d, kind: 'drone', team: d.team || 'red', i, hp: 60, max: 60, alive: true, respawn: 0, respawnTime: 22, cool: 2 + i, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, enabled: true }));
+    this.objectives = (world.objectives || []).map((o, i) => ({ ...o, kind: 'objective', i, max: o.hp, alive: true, respawn: 0, respawnTime: null, enabled: false }));
+    this.targets = [...this.gens, ...this.turrets, ...this.drones, ...this.objectives];
+    this.stations = world.stations.map((s) => ({ ...s }));
+    this.placeDrones(0);
+  }
+
+  // ---------------------------------------------------------------- actors
+  addActor({ team, p, lo, human = false, name = 'Player', bot = null }) {
+    const a = {
+      id: this.actors.length, team, p, lo, human, name, bot,
+      health: 100, maxHealth: 100, dead: false, deadT: 0, waiting: false, lastHurt: 99,
+      kills: 0, deaths: 0, midairs: 0, onStation: null,
+    };
+    lo.applyTo(p);
+    this.actors.push(a);
+    if (human) this.human = a;
+    return a;
+  }
+
+  respawnActor(a, pos, yaw) {
+    a.lo.applyTo(a.p);
+    a.p.spawn(pos, yaw);
+    a.health = a.maxHealth;
+    a.dead = false;
+    a.waiting = false;
+    a.lastHurt = 99;
+    a.lo.refill();
+    a.lo.shieldOn = false;
+    a.lo.cool = 0;
+    a.onStation = null;
+  }
+
+  // Human convenience getters (keeps the HUD/main code simple).
+  get health() { return this.human.health; }
+  set health(v) { this.human.health = v; }
+  get maxHealth() { return this.human.maxHealth; }
+  get dead() { return this.human.dead; }
+  get kills() { return this.human.kills; }
+  get midairs() { return this.human.midairs; }
+  get deaths() { return this.human.deaths; }
+  get onStation() { return this.human.onStation; }
+  get powered() { return this.isPowered('red'); }
+  get allStations() { return this.deployed ? [...this.stations, this.deployed] : this.stations; }
+
+  isPowered(group) {
+    if (!group) return true;
+    let any = false;
+    for (const g of this.gens) if (g.group === group) { any = true; if (g.alive) return true; }
+    return !any;
+  }
+
+  emit(e) { this.ev.push(e); }
+
+  resetHuman() {
+    const a = this.human;
+    a.health = a.maxHealth; a.dead = false; a.waiting = false; a.lastHurt = 99;
+    a.lo.refill(); a.lo.shieldOn = false; a.lo.cool = 0;
+    this.proj = this.proj.filter((p) => p.owner !== a);
+  }
+
+  enemiesOf(team) {
+    return this.actors.filter((a) => a.team !== team && !a.dead);
+  }
+
+  // ---------------------------------------------------------------- firing
+  tryFire(a, origin, dir) {
+    if (a.dead || a.lo.cool > 0) return false;
+    const lo = a.lo, w = lo.weapon;
+    if (w.energyCost) {
+      if (a.p.energy < w.energyCost) {
+        lo.cool = 0.25;
+        if (a.human) this.emit({ type: 'msg', text: 'NOT ENOUGH ENERGY' });
+        return false;
+      }
+      a.p.energy -= w.energyCost;
+    } else {
+      if ((lo.ammo[w.id] || 0) <= 0) { lo.cool = 0.35; if (a.human) this.emit({ type: 'empty' }); return false; }
+      lo.ammo[w.id]--;
+    }
+    lo.cool = w.refire;
+    if (w.hitscan) {
+      this.fireBolt(a, origin, dir, w);
+      this.emit({ type: 'fire', weapon: w.id, human: a.human, x: origin.x, y: origin.y, z: origin.z });
+      return true;
+    }
+    let dx = dir.x, dy = dir.y, dz = dir.z;
+    if (w.spread) {
+      dx += (Math.random() - 0.5) * w.spread * 2;
+      dy += (Math.random() - 0.5) * w.spread * 2;
+      dz += (Math.random() - 0.5) * w.spread * 2;
+      const l = Math.hypot(dx, dy, dz); dx /= l; dy /= l; dz /= l;
+    }
+    const v = a.p.vel;
+    this.spawn(w, a.team, a, origin.x, origin.y, origin.z,
+      dx * w.speed + v.x * w.inherit, dy * w.speed + v.y * w.inherit, dz * w.speed + v.z * w.inherit);
+    this.emit({ type: 'fire', weapon: w.id, human: a.human, x: origin.x, y: origin.y, z: origin.z });
+    return true;
+  }
+
+  spawn(def, team, owner, x, y, z, vx, vy, vz) {
+    const p = { def, team, owner, x, y, z, vx, vy, vz, t: 0 };
+    this.proj.push(p);
+    return p;
+  }
+
+  // Lightning Rifle: instant beam, arcs to nearby enemies. Bonus when airborne.
+  fireBolt(a, o, d, w) {
+    const probe = { def: { radius: 0.25 }, team: a.team, owner: a };
+    let hit = null, hx = o.x + d.x * w.range, hy = o.y + d.y * w.range, hz = o.z + d.z * w.range;
+    for (let s = 1.5; s <= w.range; s += 1.5) {
+      const x = o.x + d.x * s, y = o.y + d.y * s, z = o.z + d.z * s;
+      const h = this.collide(probe, x, y, z);
+      if (h) { hit = h; hx = x; hy = y; hz = z; break; }
+    }
+    const air = !a.p.grounded && a.p.airTime > 0.25;
+    const mult = air ? 1.5 : 1;
+    const segs = [[o.x, o.y, o.z, hx, hy, hz]];
+    if (hit && hit.kind === 'target') {
+      const used = new Set([hit.target]);
+      this.applyDirect(hit.target, w.dmg * mult, a, w, hx, hy, hz);
+      let fx = hx, fy = hy, fz = hz;
+      for (let k = 0; k < w.chains; k++) {
+        let best = null, bd = w.chainRange;
+        for (const c of this.livingEnemies(a.team)) {
+          if (used.has(c)) continue;
+          const cp = this.centerOf(c);
+          const dd = Math.hypot(cp.x - fx, cp.y - fy, cp.z - fz);
+          if (dd < bd) { bd = dd; best = c; }
+        }
+        if (!best) break;
+        used.add(best);
+        const cp = this.centerOf(best);
+        segs.push([fx, fy, fz, cp.x, cp.y, cp.z]);
+        this.applyDirect(best, w.dmg * w.chainMul * mult, a, w, cp.x, cp.y, cp.z);
+        fx = cp.x; fy = cp.y; fz = cp.z;
+      }
+    } else if (hit) {
+      this.emit({ type: 'spark', x: hx, y: hy, z: hz, color: 'bolt' });
+    }
+    this.emit({ type: 'bolt', segs, team: a.team, human: a.human, airshock: air && !!(hit && hit.kind === 'target') });
+  }
+
+  livingEnemies(team) {
+    const out = [];
+    for (const a of this.actors) if (a.team !== team && !a.dead) out.push(a);
+    if (this.enabled) for (const t of this.targets) if (t.team !== team && t.alive && t.enabled) out.push(t);
+    return out;
+  }
+
+  centerOf(t) {
+    if (t.p) return { x: t.p.pos.x, y: t.p.pos.y + 0.9, z: t.p.pos.z };
+    if (t.kind === 'turret') return { x: t.x, y: t.y + 1.4, z: t.z };
+    return { x: t.x, y: t.y, z: t.z };
+  }
+
+  applyDirect(t, dmg, attacker, def, x, y, z) {
+    if (t.p) {
+      this.hurt(t, dmg, x, y, z, attacker, def, true);
+      t.p.applyImpulse(0, def.imp || 0, 0);
+    } else this.damageTarget(t, dmg, true, def.id, attacker);
+  }
+
+  // ---------------------------------------------------------------- packs
+  usePack(a) {
+    if (a.dead) return;
+    const lo = a.lo, player = a.p;
+    if (lo.pack === 'shield') {
+      if (!lo.shieldOn && player.energy < 8) { if (a.human) this.emit({ type: 'msg', text: 'NOT ENOUGH ENERGY' }); return; }
+      lo.shieldOn = !lo.shieldOn;
+      if (a.human) this.emit({ type: 'shield', on: lo.shieldOn });
+    } else if (lo.pack === 'station') {
+      if (a.human) this.deploy(a);
+    } else if (a.human) {
+      this.emit({ type: 'msg', text: lo.pack ? `${lo.pack.toUpperCase()} PACK IS ALWAYS ON` : 'NO PACK — GRAB ONE AT A STATION' });
+    }
+  }
+
+  deploy(a) {
+    const player = a.p, lo = a.lo, p = player.pos;
+    if (!player.grounded || player.gn.y < 0.8 || player.hSpeed > 18) {
+      this.emit({ type: 'msg', text: 'DEPLOY ON FLAT GROUND' });
+      return false;
+    }
+    const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw);
+    const x = p.x + fx * 3.2, z = p.z + fz * 3.2;
+    const onTerrain = Math.abs(p.y - this.terrain.height(p.x, p.z)) < 0.35;
+    const y = onTerrain ? this.terrain.height(x, z) : p.y;
+    if (Math.abs(y - p.y) > 1.6) { this.emit({ type: 'msg', text: 'TOO STEEP TO DEPLOY' }); return false; }
+    this.deployed = { x, y, z, fixed: false, yaw: player.yaw, team: a.team };
+    lo.pack = null;
+    lo.save();
+    this.emit({ type: 'deploy', x, y, z });
+    return true;
+  }
+
+  // ---------------------------------------------------------------- damage
+  hurt(a, dmg, sx, sy, sz, attacker = null, def = null, direct = false) {
+    if (a.dead || dmg <= 0) return;
+    const lo = a.lo, p = a.p;
+    if (lo.pack === 'shield' && lo.shieldOn && p.energy > 0) {
+      const cost = dmg * 1.3;
+      if (p.energy >= cost) {
+        p.energy -= cost;
+        if (a.human) this.emit({ type: 'shieldHit', sx, sy, sz });
+        return;
+      }
+      dmg -= p.energy / 1.3;
+      p.energy = 0;
+      lo.shieldOn = false;
+      if (a.human) this.emit({ type: 'shield', on: false });
+    }
+    a.health -= dmg;
+    a.lastHurt = 0;
+    if (a.human) this.emit({ type: 'hurt', dmg, sx, sy, sz });
+    if (attacker && attacker.human && attacker !== a) {
+      this.emit({ type: 'hit', kind: 'actor', name: a.name, direct, frac: Math.max(0, a.health / a.maxHealth) });
+    }
+    if (a.health <= 0) this.killActor(a, attacker, def, direct);
+  }
+
+  killActor(a, attacker, def, direct) {
+    const p = a.p;
+    const midair = !!(direct && def && def.id !== 'chain' && !p.grounded && p.airTime > 0.3);
+    a.health = 0;
+    a.dead = true;
+    a.deadT = a.human ? 3 : 5;
+    a.waiting = false;
+    a.deaths++;
+    a.lo.shieldOn = false;
+    const x = p.pos.x, y = p.pos.y + 1, z = p.pos.z;
+    p.vel.x = p.vel.y = p.vel.z = 0;
+    p.jetting = false;
+    if (attacker && attacker !== a) { attacker.kills++; if (midair) attacker.midairs++; }
+    this.emit({ type: 'actorDeath', actor: a, attacker, midair, x, y, z, weapon: def ? def.id : null });
+    if (a.human) this.emit({ type: 'death', x, y, z, killer: attacker && attacker !== a ? attacker.name : null });
+    if (attacker && attacker.human && attacker !== a) this.emit({ type: 'kill', kind: 'actor', name: a.name, midair, x, y, z });
+  }
+
+  damageTarget(t, amt, direct, weapon, attacker) {
+    if (!t.alive || amt <= 0) return;
+    if (!t.enabled) {
+      if (attacker && attacker.human) this.emit({ type: 'immune', kind: t.kind });
+      return;
+    }
+    t.hp -= amt;
+    const pos = this.centerOf(t);
+    if (attacker && attacker.human) this.emit({ type: 'hit', kind: t.kind, x: pos.x, y: pos.y, z: pos.z, direct, frac: Math.max(0, t.hp / t.max), id: t.id });
+    if (t.hp > 0) return;
+    t.alive = false;
+    t.hp = 0;
+    t.respawn = t.respawnTime ?? Infinity;
+    const midair = t.kind === 'drone' && direct && weapon !== 'chain';
+    if (attacker) { attacker.kills++; if (midair) attacker.midairs++; }
+    this.emit({ type: 'targetDestroyed', target: t, attacker, x: pos.x, y: pos.y, z: pos.z });
+    if (attacker && attacker.human) this.emit({ type: 'kill', kind: t.kind, x: pos.x, y: pos.y, z: pos.z, midair });
+    if (t.kind === 'gen' && !this.isPowered(t.group)) this.emit({ type: 'power', on: false, group: t.group });
+  }
+
+  explode(x, y, z, def, team, owner, direct) {
+    const R = def.splash;
+    this.emit({ type: 'explode', x, y, z, r: R, weapon: def.id, team });
+    for (const a of this.actors) {
+      if (a.dead) continue;
+      const self = a === owner;
+      if (!self && a.team === team) continue; // no friendly fire
+      let dx = a.p.pos.x - x, dy = a.p.pos.y + 0.9 - y, dz = a.p.pos.z - z;
+      let d = Math.hypot(dx, dy, dz);
+      const isDirect = direct === a;
+      if (!isDirect && !(R > 0 && d < R)) continue;
+      const f = isDirect ? 1 : 1 - d / R;
+      if (d < 1e-3) { dx = 0; dy = 1; dz = 0; d = 1; }
+      const k = (def.imp * f) / d;
+      const mul = owner && owner.p ? 1 : 0.8;
+      a.p.applyImpulse(dx * k * mul, (dy * k + def.imp * f * 0.25) * mul, dz * k * mul);
+      const dmg = def.dmg * f * (self ? (def.selfDmg ?? 0.3) : 1);
+      this.hurt(a, dmg, x, y, z, owner && owner.p ? owner : null, def, isDirect);
+    }
+    if (!this.enabled && !(this.objectives.length)) return;
+    for (const t of this.targets) {
+      if (!t.alive || t.team === team) continue;
+      if (!this.enabled && t.kind !== 'objective') continue;
+      if (direct === t) { this.damageTarget(t, def.dmg * (t.kind === 'drone' && def.id !== 'chain' ? 1.4 : 1), true, def.id, owner); continue; }
+      if (R <= 0) continue;
+      const p = this.centerOf(t);
+      const d = Math.max(0, Math.hypot(p.x - x, p.y - y, p.z - z) - PAD[t.kind]);
+      if (d < R) this.damageTarget(t, def.dmg * (1 - d / R), false, def.id, owner);
+    }
+  }
+
+  // ---------------------------------------------------------------- update
+  update(dt) {
+    this.time += dt;
+    for (const a of this.actors) {
+      a.lo.cool -= dt;
+      if (a.dead) {
+        a.deadT -= dt;
+        if (a.deadT <= 0 && !a.waiting) {
+          a.waiting = true;
+          this.emit({ type: 'respawnReady', actor: a });
+          if (a.human) this.emit({ type: 'respawn' });
+        }
+        continue;
+      }
+      a.lastHurt += dt;
+      if (a.lo.pack === 'repair' && a.lastHurt > 2.5 && a.health < a.maxHealth) {
+        a.health = Math.min(a.maxHealth, a.health + 7 * dt);
+      }
+      if (a.lo.shieldOn) {
+        a.p.energy -= 4 * dt;
+        if (a.p.energy <= 0) {
+          a.p.energy = 0; a.lo.shieldOn = false;
+          if (a.human) this.emit({ type: 'shield', on: false });
+        }
+      }
+    }
+    if (this.human && !this.human.dead) this.updateStations(this.human);
+
+    this.updateDefenses(dt);
+    this.updateWells(dt);
+    this.updateProjectiles(dt);
+    const out = this.ev;
+    this.ev = [];
+    return out;
+  }
+
+  updateStations(a) {
+    const p = a.p.pos;
+    let on = null;
+    for (const s of this.allStations) {
+      if (s.team && s.team !== a.team) continue;
+      if (Math.hypot(p.x - s.x, p.z - s.z) < 2.6 && Math.abs(p.y - s.y) < 2.6) { on = s; break; }
+    }
+    if (on && on !== a.onStation) {
+      a.health = a.maxHealth;
+      a.lo.refill();
+      a.p.energy = a.p.energyMax;
+      this.emit({ type: 'station', fixed: on.fixed });
+    }
+    a.onStation = on;
+  }
+
+  placeDrones(time) {
+    for (const d of this.drones) {
+      const ang = d.phase + d.w * time;
+      const x = d.cx + Math.cos(ang) * d.r, z = d.cz + Math.sin(ang) * d.r;
+      const ground = Math.max(this.terrain.height(x, z), this.terrain.height(x + Math.cos(ang) * 30, z + Math.sin(ang) * 30));
+      const y = ground + d.h + Math.sin(time * 1.1 + d.phase) * 5;
+      d.vx = x - d.x; d.vy = y - d.y; d.vz = z - d.z;
+      d.x = x; d.y = y; d.z = z;
+    }
+  }
+
+  los(ax, ay, az, bx, by, bz) {
+    const d = Math.hypot(bx - ax, by - ay, bz - az);
+    const n = Math.ceil(d / 5);
+    for (let i = 1; i < n; i++) {
+      const k = i / n;
+      const x = ax + (bx - ax) * k, y = ay + (by - ay) * k, z = az + (bz - az) * k;
+      if (this.terrain.height(x, z) > y + 0.3) return false;
+    }
+    return true;
+  }
+
+  // Lead a moving actor. shooterVel/inherit compensate for velocity inheritance.
+  aimAt(sx, sy, sz, def, target, sloppiness, shooterVel = null) {
+    const tp = target.p;
+    let tx = tp.pos.x, ty = tp.pos.y + 0.9, tz = tp.pos.z, t = 0;
+    for (let i = 0; i < 3; i++) {
+      t = Math.hypot(tx - sx, ty - sy, tz - sz) / def.speed;
+      tx = tp.pos.x + tp.vel.x * t;
+      ty = tp.pos.y + 0.9 + tp.vel.y * t * (tp.grounded ? 0.3 : 1);
+      tz = tp.pos.z + tp.vel.z * t;
+    }
+    if (def.grav) ty += 0.5 * def.grav * t * t;
+    const e = sloppiness;
+    tx += (Math.random() - 0.5) * e; ty += (Math.random() - 0.5) * e * 0.6; tz += (Math.random() - 0.5) * e;
+    let vx = (tx - sx) / Math.max(t, 0.05), vy = (ty - sy) / Math.max(t, 0.05), vz = (tz - sz) / Math.max(t, 0.05);
+    if (shooterVel && def.inherit) { vx -= shooterVel.x * def.inherit; vy -= shooterVel.y * def.inherit; vz -= shooterVel.z * def.inherit; }
+    const l = Math.hypot(vx, vy, vz) || 1;
+    return { x: vx / l, y: vy / l, z: vz / l };
+  }
+
+  nearestVisibleEnemy(team, x, y, z, range) {
+    let best = null, bd = range;
+    for (const a of this.actors) {
+      if (a.dead || a.team === team) continue;
+      const d = Math.hypot(a.p.pos.x - x, a.p.pos.y + 0.9 - y, a.p.pos.z - z);
+      if (d < bd && this.los(x, y, z, a.p.pos.x, a.p.pos.y + 0.9, a.p.pos.z)) { bd = d; best = a; }
+    }
+    return best;
+  }
+
+  updateDefenses(dt) {
+    const powerBefore = new Map();
+    for (const g of this.gens) if (!powerBefore.has(g.group)) powerBefore.set(g.group, this.isPowered(g.group));
+    for (const t of this.targets) {
+      if (t.alive || t.respawnTime == null || !Number.isFinite(t.respawn)) continue;
+      t.respawn -= dt;
+      if (t.respawn <= 0 && (t.kind !== 'turret' || this.isPowered(t.group))) {
+        t.alive = true; t.hp = t.max;
+        this.emit({ type: 'respawnTarget', kind: t.kind });
+      }
+    }
+    for (const [group, was] of powerBefore) {
+      if (!was && this.isPowered(group)) this.emit({ type: 'power', on: true, group });
+    }
+
+    this.placeDrones(this.time);
+    if (!this.enabled) return;
+
+    for (const d of this.drones) {
+      if (!d.alive) continue;
+      d.cool -= dt;
+      if (d.cool > 0) continue;
+      const tgt = this.nearestVisibleEnemy(d.team, d.x, d.y, d.z, 150);
+      if (!tgt) { d.cool = 0.6; continue; }
+      const dist = Math.hypot(tgt.p.pos.x - d.x, tgt.p.pos.y - d.y, tgt.p.pos.z - d.z);
+      const def = ENEMY_WEAPONS.edisc;
+      const a = this.aimAt(d.x, d.y, d.z, def, tgt, 1 + dist * 0.035);
+      this.spawn(def, d.team, null, d.x + a.x * 2, d.y + a.y * 2, d.z + a.z * 2, a.x * def.speed, a.y * def.speed, a.z * def.speed);
+      this.emit({ type: 'enemyFire', kind: 'drone', x: d.x, y: d.y, z: d.z });
+      d.cool = 2.3 + Math.random() * 1.2;
+    }
+
+    for (const t of this.turrets) {
+      const hx = t.x, hy = t.y + 1.4, hz = t.z;
+      const k = Math.min(1, dt * 4);
+      const on = t.alive && t.enabled && this.isPowered(t.group);
+      // Re-acquire a target a few times a second.
+      t.scan = (t.scan || 0) - dt;
+      if (on && t.scan <= 0) { t.scan = 0.3; t.tgt = this.nearestVisibleEnemy(t.team, hx, hy, hz, 180); }
+      if (!on) t.tgt = null;
+      const tgt = t.tgt && !t.tgt.dead ? t.tgt : null;
+      if (tgt) {
+        const px = tgt.p.pos.x, py = tgt.p.pos.y + 0.9, pz = tgt.p.pos.z;
+        const tyaw = Math.atan2(px - hx, pz - hz);
+        const tpitch = Math.atan2(py - hy, Math.hypot(px - hx, pz - hz));
+        let dy = tyaw - t.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+        t.yaw += dy * k; t.pitch += (tpitch - t.pitch) * k;
+      } else if (!on) {
+        t.pitch += (-0.5 - t.pitch) * k * 0.5;
+      }
+      if (!on || !tgt) continue;
+      t.cool -= dt;
+      if (t.cool > 0) continue;
+      const dist = Math.hypot(tgt.p.pos.x - hx, tgt.p.pos.y - hy, tgt.p.pos.z - hz);
+      const def = ENEMY_WEAPONS.plasma;
+      const a = this.aimAt(hx, hy, hz, def, tgt, 1.5 + dist * 0.03);
+      this.spawn(def, t.team, null, hx + a.x * 1.8, hy + a.y * 1.8, hz + a.z * 1.8, a.x * def.speed, a.y * def.speed, a.z * def.speed);
+      this.emit({ type: 'enemyFire', kind: 'turret', x: hx, y: hy, z: hz });
+      t.cool = 1.7 + Math.random() * 0.5;
+    }
+  }
+
+  // Gravity wells pull every actor (you too — use it to slingshot) and bend projectiles.
+  makeWell(x, y, z, def, team, owner) {
+    this.wells.push({ x, y, z, t: 0, life: def.wellLife, r: def.wellR, pull: def.pull, team, owner });
+    this.emit({ type: 'wellStart', x, y, z, r: def.wellR, life: def.wellLife });
+  }
+
+  updateWells(dt) {
+    const keep = [];
+    for (const w of this.wells) {
+      w.t += dt;
+      for (const a of this.actors) {
+        if (a.dead) continue;
+        const dx = w.x - a.p.pos.x, dy = w.y - (a.p.pos.y + 0.9), dz = w.z - a.p.pos.z;
+        const d = Math.hypot(dx, dy, dz);
+        if (d > w.r || d < 0.5) continue;
+        const acc = w.pull * (0.35 + 0.65 * (1 - d / w.r));
+        const v = a.p.vel;
+        v.x += (dx / d) * acc * dt; v.y += (dy / d) * acc * dt; v.z += (dz / d) * acc * dt;
+        if (dy / d > 0.15) { a.p.grounded = false; a.p.noStick = 0.15; }
+        if (d < 2.5) { const damp = Math.max(0, 1 - 3 * dt); v.x *= damp; v.y *= damp; v.z *= damp; }
+      }
+      for (const p of this.proj) {
+        if (p.def.well) continue;
+        const dx = w.x - p.x, dy = w.y - p.y, dz = w.z - p.z;
+        const d = Math.hypot(dx, dy, dz);
+        if (d > w.r * 1.3 || d < 0.5) continue;
+        const acc = w.pull * 0.8;
+        p.vx += (dx / d) * acc * dt; p.vy += (dy / d) * acc * dt; p.vz += (dz / d) * acc * dt;
+      }
+      if (w.t >= w.life) {
+        this.explode(w.x, w.y, w.z, GRAV_BLAST, w.team, w.owner, null);
+        this.emit({ type: 'wellEnd', x: w.x, y: w.y, z: w.z });
+        continue;
+      }
+      keep.push(w);
+    }
+    this.wells = keep;
+  }
+
+  // Returns null or { kind: 'terrain'|'solid'|'target', nx, ny, nz, target }
+  collide(p, x, y, z) {
+    const r = p.def.radius;
+    const N = { x: 0, y: 1, z: 0 };
+    const th = this.terrain.sample(x, z, N);
+    if (y < th + r * 0.5) return { kind: 'terrain', nx: N.x, ny: N.y, nz: N.z };
+
+    // Enemy actors.
+    for (const a of this.actors) {
+      if (a.dead || a.team === p.team || a === p.owner) continue;
+      const P = a.p.pos;
+      const dx = x - P.x, dy = y - (P.y + 0.9), dz = z - P.z, rr = 1.05 + r;
+      if (dx * dx + dy * dy + dz * dz < rr * rr) return { kind: 'target', target: a, nx: 0, ny: 1, nz: 0 };
+    }
+    // Enemy structures.
+    for (const t of this.targets) {
+      if (!t.alive || t.team === p.team) continue;
+      if (!this.enabled && t.kind !== 'objective') continue;
+      if (t.kind === 'drone') {
+        const dx = x - t.x, dy = y - t.y, dz = z - t.z, rr = 1.6 + r;
+        if (dx * dx + dy * dy + dz * dz < rr * rr) return { kind: 'target', target: t, nx: 0, ny: 1, nz: 0 };
+      } else if (t.kind === 'turret') {
+        const dx = x - t.x, dy = y - (t.y + 1.4), dz = z - t.z, rr = 1.5 + r;
+        if (dx * dx + dy * dy + dz * dz < rr * rr) return { kind: 'target', target: t, nx: 0, ny: 1, nz: 0 };
+      } else {
+        const dx = x - t.x, dy = y - t.y, dz = z - t.z;
+        const cy = Math.cos(t.yaw || 0), sy = Math.sin(t.yaw || 0);
+        const lx = cy * dx - sy * dz, lz = sy * dx + cy * dz;
+        if (Math.abs(lx) < t.he[0] + r && Math.abs(dy) < t.he[1] + r && Math.abs(lz) < t.he[2] + r) {
+          return { kind: 'target', target: t, nx: 0, ny: 1, nz: 0 };
+        }
+      }
+    }
+
+    for (const b of this.world.boxes) {
+      const dx = x - b.c[0], dy = y - b.c[1], dz = z - b.c[2];
+      const rr = b.br + r;
+      if (dx * dx + dy * dy + dz * dz > rr * rr) continue;
+      const m = b.m;
+      const lx = m[0] * dx + m[3] * dy + m[6] * dz;
+      const ly = m[1] * dx + m[4] * dy + m[7] * dz;
+      const lz = m[2] * dx + m[5] * dy + m[8] * dz;
+      const hx = b.he[0] + r, hy = b.he[1] + r, hz = b.he[2] + r;
+      if (Math.abs(lx) > hx || Math.abs(ly) > hy || Math.abs(lz) > hz) continue;
+      const ax = Math.abs(lx) / hx, ay = Math.abs(ly) / hy, az = Math.abs(lz) / hz;
+      let ex = 0, ey = 0, ez = 0;
+      if (ay >= ax && ay >= az) ey = Math.sign(ly) || 1; else if (ax >= az) ex = Math.sign(lx) || 1; else ez = Math.sign(lz) || 1;
+      return {
+        kind: 'solid',
+        nx: m[0] * ex + m[1] * ey + m[2] * ez,
+        ny: m[3] * ex + m[4] * ey + m[5] * ez,
+        nz: m[6] * ex + m[7] * ey + m[8] * ez,
+      };
+    }
+    for (const k of this.world.rocks) {
+      const dx = x - k.x, dy = y - k.y, dz = z - k.z;
+      const rr = k.r * 0.85 + r;
+      const d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 < rr * rr) { const d = Math.sqrt(d2) || 1; return { kind: 'solid', nx: dx / d, ny: dy / d, nz: dz / d }; }
+    }
+    for (const t of this.world.trees) {
+      if (y > t.top || y < t.y - 1) continue;
+      const dx = x - t.x, dz = z - t.z;
+      const rr = t.r + 0.6 + r;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < rr * rr) { const d = Math.sqrt(d2) || 1; return { kind: 'solid', nx: dx / d, ny: 0, nz: dz / d }; }
+    }
+    return null;
+  }
+
+  updateProjectiles(dt) {
+    const keep = [];
+    for (const p of this.proj) {
+      const def = p.def;
+      p.t += dt;
+      if (p.t >= def.life) {
+        if (def.well) this.makeWell(p.x, p.y, p.z, def, p.team, p.owner);
+        else if (def.explodeOnExpire) this.explode(p.x, p.y, p.z, def, p.team, p.owner, null);
+        continue;
+      }
+      const sp = Math.hypot(p.vx, p.vy, p.vz);
+      const n = Math.max(1, Math.min(14, Math.ceil((sp * dt) / 0.8)));
+      const h = dt / n;
+      let dead = false;
+      for (let i = 0; i < n && !dead; i++) {
+        p.vy -= def.grav * h;
+        const nx = p.x + p.vx * h, ny = p.y + p.vy * h, nz = p.z + p.vz * h;
+        const hit = this.collide(p, nx, ny, nz);
+        if (!hit) { p.x = nx; p.y = ny; p.z = nz; continue; }
+        if (hit.kind !== 'target' && def.bounce) {
+          const vn = p.vx * hit.nx + p.vy * hit.ny + p.vz * hit.nz;
+          if (vn < 0) {
+            p.vx = (p.vx - 2 * vn * hit.nx) * def.bounce;
+            p.vy = (p.vy - 2 * vn * hit.ny) * def.bounce;
+            p.vz = (p.vz - 2 * vn * hit.nz) * def.bounce;
+            if (Math.abs(vn) > 6) this.emit({ type: 'bounce', x: p.x, y: p.y, z: p.z });
+          }
+          continue;
+        }
+        if (def.arm && p.t < def.arm && hit.kind !== 'target') { p.x = nx; p.y = ny; p.z = nz; continue; }
+        const bx = p.x + (hit.nx || 0) * 0.3, by = p.y + (hit.ny || 0) * 0.3, bz = p.z + (hit.nz || 0) * 0.3;
+        if (def.well) this.makeWell(bx, by + 0.5, bz, def, p.team, p.owner);
+        else if (def.splash > 0 || hit.kind === 'target') this.explode(bx, by, bz, def, p.team, p.owner, hit.target || null);
+        else this.emit({ type: 'spark', x: bx, y: by, z: bz });
+        dead = true;
+      }
+      if (!dead) keep.push(p);
+    }
+    this.proj = keep;
+  }
+}
