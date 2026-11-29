@@ -1,12 +1,13 @@
-// Supply station menu: pick 3 weapons + 1 pack.
+// Supply station menu: pick a class, 3 weapons and 1 mod.
 
-import { WEAPONS, WEAPON_ORDER, PACKS, PACK_ORDER } from './loadout.js';
+import { WEAPONS, WEAPON_ORDER, PACKS, PACK_ORDER, CLASSES, CLASS_ORDER } from './loadout.js';
 
 export class LoadoutUI {
   constructor() {
     this.root = document.getElementById('loadout');
     this.wEl = document.getElementById('lo-weapons');
     this.pEl = document.getElementById('lo-packs');
+    this.cEl = document.getElementById('lo-classes');
     this.desc = document.getElementById('lo-desc');
     this.isOpen = false;
     document.getElementById('lo-equip').addEventListener('click', () => this.close(true));
@@ -18,6 +19,8 @@ export class LoadoutUI {
     this.onClose = onClose;
     this.weapons = lo.weapons.slice();
     this.pack = lo.pack;
+    this.cls = lo.cls;
+    this.desc.textContent = CLASSES[this.cls].desc;
     this.isOpen = true;
     this.render();
     this.root.classList.remove('hidden');
@@ -27,11 +30,20 @@ export class LoadoutUI {
     if (!this.isOpen) return;
     this.isOpen = false;
     this.root.classList.add('hidden');
-    if (apply) this.lo.set(this.weapons, this.pack);
+    if (apply) this.lo.set(this.weapons, this.pack, this.cls);
     if (this.onClose) this.onClose(apply);
   }
 
   render() {
+    this.cEl.innerHTML = '';
+    for (const id of CLASS_ORDER) {
+      const k = CLASSES[id];
+      const b = document.createElement('button');
+      b.className = `chip ${this.cls === id ? 'on' : ''}`;
+      b.innerHTML = `<b>${k.name}</b><small>${k.hp} hp · ${k.abilityName.toLowerCase()}</small>`;
+      b.addEventListener('click', () => { this.cls = id; this.desc.textContent = k.desc; this.render(); });
+      this.cEl.appendChild(b);
+    }
     this.wEl.innerHTML = '';
     for (const id of WEAPON_ORDER) {
       const w = WEAPONS[id];
@@ -58,10 +70,14 @@ export class LoadoutUI {
       const b = document.createElement('button');
       b.className = `chip ${this.pack === id ? 'on' : ''}`;
       b.innerHTML = `<b>${p.name}</b>`;
-      b.addEventListener('click', () => { this.pack = id; this.desc.textContent = p.desc; this.render(); });
+      b.addEventListener('click', () => {
+        this.pack = this.pack === id ? null : id;
+        this.desc.textContent = this.pack ? p.desc : 'No mod equipped.';
+        this.render();
+      });
       this.pEl.appendChild(b);
     }
-    if (!this.desc.textContent) this.desc.textContent = this.pack ? PACKS[this.pack].desc : 'No pack equipped.';
+
   }
 }
 

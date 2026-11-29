@@ -33,8 +33,8 @@ The core loop: with **SKI** on, point downhill. Gravity pulls you along the slop
   - **Shard Repeater:** rapid crystal shards that ricochet once and hit 25% harder after the bounce.
   - **Lightning Rifle** and **Gravity Cannon** (see below).
 - **Splash knocks you around**, your own blasts included. Jump, then shoot a charged bolt at your feet for a **bolt jump**. Most projectiles carry 40% of your speed, so lead your shots while skiing.
-- **Packs:** **Energy** (bigger tank, faster recharge, stronger jets; the JET bar visibly grows), **Shield** (tap PACK; damage drains energy instead of health), **Repair** (heals after a few seconds without taking hits), **Ammo** (double ammo), **Inventory Deployable** (tap PACK on flat ground to drop a supply station anywhere).
-- **Supply stations:** two on your roof, one by the ramp, plus any you deploy. Step on one to fully heal, reload and refill energy. Tap **GEAR** to swap weapons and packs.
+- **Mods** (passive, the old packs): **Energy** (bigger tank, faster recharge, stronger jets), **Repair** (heals after a few seconds without taking hits), **Ammo** (double ammo), or none. Old Shield and Deployable packs became the Assault and Engineer classes.
+- **Supply stations:** two on your roof, one by the ramp. Step on one to fully heal, reload and refill energy. Tap **GEAR** to change class, weapons and mod.
 - **Red base defenses:** 3 turrets powered by 2 generators. Destroy both generators to switch the turrets off. Generators come back after 60 s and turrets after 40 s. **4 sentry drones** patrol the midfield and the red base and shoot discs at you. A direct non-chaingun hit on a drone scores a **MIDAIR!**
 - Turn off **Base defenses** in the menu for pure free skiing.
 
@@ -56,6 +56,20 @@ Bad Company 2's Rush mode on a Tribes map. Open the menu and choose a mission, o
 - **Lightning Rifle:** an instant beam that arcs to up to 2 more enemies within 15 m. It uses **24 jet energy per shot** instead of ammo, and does **+50% damage while you're airborne**. Firing costs you flight time.
 - **Gravity Cannon:** the black hole opens **right where you aim**, up to 160 m away (or on whatever it hits first). It pulls in everyone within 18 m for about a second, bends projectiles flying past, then bursts outward. It pulls you too, so aim it ahead of you to slingshot, or into a crowd on an objective to drag them off and blow them up.
 
+## v0.7: classes, weather, lead indicator, multiplayer
+- **Classes** (pick at a supply station; the **ABILITY** button uses it, F / B on keyboard / controller):
+  - **Scout** 75 hp, fastest run and jets. **Skyhook:** fires a grapple up to 90 m and reels you in. Tap again to let go.
+  - **Assault** 100 hp. **Shield:** toggle; damage drains energy instead of health.
+  - **Engineer** 100 hp. **Deploy:** first a **Sentry Turret** (shoots enemies within 110 m; you get its kills), then an **Ammo Crate** that heals and reloads your whole team, bots included. After that, Deploy moves the turret. 5 s cooldown, flat ground only.
+  - **Heavy** 160 hp, slow, takes 40% less knockback. **Strike Beacon:** throw it and an orange Overcast strike lands there. Watch your own footing. 25 s cooldown.
+  - Bots pick classes too: bot engineers build near objectives, bot heavies throw beacons, scouts hook up towers.
+- **Weather** (menu picker; Flag Run remembers it, each mission has its own): **Clear**, **Dead Overcast** (light rain, sheet lightning, the only weather with Overcast strikes), **Snowstorm** (flurries, a crosswind that pushes you while airborne, snow to the valley floor, bots and turrets see about half as far), **Valley Fog** (thick fog; bots see under half as far), **Dusk** (low warm sun, violet sky). `?w=snow` in the URL works too.
+- **Lead indicator:** a small gold diamond near the enemy closest to your crosshair shows where to aim so the shot meets them. It accounts for projectile speed, the crossbow's draw, the speed you pass to the shot, their movement and drop. It lights up when your crosshair is on it. No diamond for the Lightning Rifle, Glaive or Gravity Cannon, which land where you aim.
+- **Multiplayer (campaign missions):** open a mission, pause, type a call sign, choose **Co-op vs bots** or **Versus**, and tap **INVITE FRIENDS**. The share sheet opens with a link (or tap **TEXT IT** / Copy). Friends tap the link, the game loads the same mission and weather, and they take over a bot's trooper. Up to 12 troopers in total, and bots fill the rest. If a friend leaves, a bot takes their trooper back. If the host leaves, the match ends.
+  - The host's phone runs the match and must keep the app open. The game keeps running for friends while the host is in the menu.
+  - Each friend's phone runs its own movement, so skiing feels the same as solo. Shots and abilities are requests the host carries out. Knockback, pulls and drains come back as corrections.
+  - It uses PeerJS (WebRTC) loaded from jsDelivr and the free public PeerJS broker for now. Phones on strict mobile networks may need a TURN relay (see `NET_CONFIG` in `js/net.js`). For the store build we run our own PeerServer + TURN and bundle PeerJS.
+
 ## Tuning the feel
 Everything that shapes the movement is in **`js/config.js`**:
 - `ski.friction` / `ski.stick`: how slippery skiing is, and how easily you launch off crests (lower `stick` gives more air)
@@ -74,12 +88,15 @@ js/terrain.js         heightfield (physics samples the exact rendered triangles)
 js/world.js           bases, kicker ramps, midfield gate, rocks, trees, colliders
 js/physics.js         run / ski / jump / jet + collision (pure JS, no Three)
 js/game.js            flag run timer, best time, ghost recording
-js/loadout.js         weapon + pack stats (tune damage/splash/knockback here)
+js/loadout.js         weapons, classes, mods (tune damage/splash/knockback here)
+js/weather.js         weather presets (look + visibility, wind, strikes)
 js/combat.js          projectiles, splash, health, stations, turrets/gens/drones
 js/loadoutUI.js       supply station menu
 js/rushmap.js         Spine Valley terrain + bunkers, towers, fortress, spawns
 js/rush.js            Rush rules (arm/disarm/tickets/sectors) + mission list
-js/match.js           sets up teams of bots and runs a mission
+js/match.js           sets up teams of bots and runs a mission (friends replace bots)
+js/net.js             PeerJS transport, game codes, invite links / share sheet
+js/netsync.js         host snapshots + friend's mirror of the match
 js/bots.js            bot AI (navigation, skiing, jetting, aiming)
 js/input.js           touch, keyboard/mouse, gamepad
 js/hud.js             speed, energy, waypoint, minimap, banners
@@ -87,7 +104,8 @@ js/audio.js           synthesized wind / ski / jet / UI sounds
 js/main.js            renderer, camera, loop
 js/render/toon.js     3-band cel shading + screen-space outline shells
 js/render/*.js        terrain mesh, structures, environment, flags/player, FX
-js/render/combatView.js  projectiles, toon explosions, defenses, stations, first-person weapon
+js/render/combatView.js  projectiles, toon explosions, defenses, sentries, crates, grapples, first-person weapon
+js/render/precip.js   GPU snow and rain around the camera
 ```
 
 ## Look

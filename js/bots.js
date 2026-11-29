@@ -1,7 +1,7 @@
 // Skiing bots. They drive the exact same Player physics as you, so they
 // ski downhill, jet up slopes, launch off crests and disc-jump their way in.
 
-import { WEAPONS } from './loadout.js';
+import { WEAPONS, CLASSES } from './loadout.js';
 
 export const BOT_NAMES = ['Vex', 'Kade', 'Rook', 'Nyx', 'Brass', 'Juno', 'Hex', 'Mako', 'Pike', 'Sable', 'Tarn', 'Wren', 'Onyx', 'Dax', 'Lux', 'Moss'];
 
@@ -144,6 +144,9 @@ export class BotBrain {
     this.inp.jet = this.jetHold;
     if (stuck) { this.inp.jump = true; this.stuckT = 0; }
 
+    // ---- class abilities ----
+    this.useAbilities(g, dist, rise, here);
+
     // ---- aiming ----
     this.fireWant = false;
     if (this.target && this.seenT >= 0.45 / this.skill) {
@@ -184,6 +187,31 @@ export class BotBrain {
     }
   }
 }
+
+BotBrain.prototype.useAbilities = function useAbilities(g, dist, rise) {
+  const a = this.a, p = a.p, c = this.c, lo = a.lo, k = CLASSES[lo.cls];
+  if (!k) return;
+  const ready = (lo.abilityCool || 0) <= 0;
+  const eye = { x: p.pos.x, y: p.pos.y + 1.6, z: p.pos.z };
+  if (k.ability === 'deploy' && ready && g && dist < 28 && p.grounded) {
+    const mine = c.turrets.find((t) => t.owner === a && t.alive);
+    const crate = c.crates.find((cr) => cr.owner === a);
+    if (!mine || !crate) c.useAbility(a);
+  } else if (k.ability === 'beacon' && ready && this.target) {
+    const tp = this.target.p.pos;
+    const d = Math.hypot(tp.x - eye.x, tp.z - eye.z);
+    if (d > 25 && d < 80) {
+      // Lob it: aim above the target to land on it.
+      const up = d * 0.012 + 0.25;
+      c.useAbility(a, eye, norm(tp.x - eye.x, tp.y - eye.y + d * up, tp.z - eye.z));
+    }
+  } else if (k.ability === 'skyhook' && ready && !a.hook && g && rise > 8 && dist < 70) {
+    c.useAbility(a, eye, norm(g.x - eye.x, g.y + 2 - eye.y, g.z - eye.z));
+  } else if (k.ability === 'shield') {
+    if (!lo.shieldOn && a.health < 55 && p.energy > 60 && this.target) c.useAbility(a);
+    else if (lo.shieldOn && (p.energy < 15 || !this.target)) c.useAbility(a);
+  }
+};
 
 function norm(x, y, z) {
   const l = Math.hypot(x, y, z) || 1;

@@ -67,6 +67,11 @@ function makeProjectile(id) {
     glow.scale.set(0.7, 0.7, 4);
     g.add(b, glow);
     g.userData.orient = true;
+  } else if (id === 'beacon') {
+    const b = new THREE.Mesh(new THREE.OctahedronGeometry(0.35, 0), basic(0xffb347));
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.06, 3, 12), basic(0xff3b30));
+    g.add(b, ring);
+    g.userData.tumble = true;
   } else if (id === 'grav') {
     const b = new THREE.Mesh(new THREE.IcosahedronGeometry(0.55, 1), basic(0x0b0614));
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.8, 0.08, 4, 18), basic(0xb072ff));
@@ -158,9 +163,14 @@ export class CombatView {
 
   // ---------- defenses ----------
   buildTurrets() {
-    this.turretMeshes = this.combat.turrets.map((t) => {
+    this.turretMeshes = this.combat.turrets.map((t) => this.makeTurret(t));
+  }
+
+  makeTurret(t) {
+    {
       const g = new THREE.Group();
       g.position.set(t.x, t.y, t.z);
+      if (t.small) g.scale.setScalar(0.78);   // engineer sentry
       const baseMat = toonMaterial({ color: 0x586170 });
       const base = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.1, 0.9, 8).translate(0, 0.45, 0), baseMat);
       const head = new THREE.Group();
@@ -175,7 +185,26 @@ export class CombatView {
       g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
       this.scene.add(g);
       return { g, head, eye, stripe };
-    });
+    }
+  }
+
+  // Engineer ammo crate: a team-striped box with a floating plus sign.
+  makeCrate(c) {
+    const g = new THREE.Group();
+    g.position.set(c.x, c.y, c.z);
+    g.rotation.y = c.yaw || 0;
+    const team = TEAM_HEX[c.team] || 0x2f7bf6;
+    const body = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.9, 1.0).translate(0, 0.45, 0), toonMaterial({ color: 0x586170 }));
+    const lid = new THREE.Mesh(new THREE.BoxGeometry(1.46, 0.14, 1.06).translate(0, 0.92, 0), toonMaterial({ color: team }));
+    const plus = new THREE.Group();
+    plus.add(new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.14, 0.14), basic(0x7ee07a)), new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.5, 0.14), basic(0x7ee07a)));
+    plus.position.y = 1.7;
+    g.add(outlined(body), outlined(lid, 1.5), plus);
+    g.userData.plus = plus;
+    body.castShadow = true;
+    this.scene.add(g);
+    if (!this.crateMeshes) this.crateMeshes = [];
+    this.crateMeshes.push(g);
   }
 
   buildGens() {
@@ -468,11 +497,48 @@ export class CombatView {
     this.bolts = keep;
   }
 
+  // Meshes for anything an engineer built (works the same for host and guests).
+  syncBuilt() {
+    const c = this.combat;
+    while (this.turretMeshes.length < c.turrets.length) this.turretMeshes.push(this.makeTurret(c.turrets[this.turretMeshes.length]));
+    const have = this.crateMeshes ? this.crateMeshes.length : 0;
+    for (let i = have; i < c.crates.length; i++) this.makeCrate(c.crates[i]);
+  }
+
+  deployPuff(o) {
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2;
+      this.fx.dust.spawn(o.x, o.y + 0.3, o.z, Math.cos(a) * 5, 1.5, Math.sin(a) * 5, 0.5, 0.5, 1.2, this.C.dust, 0.8, 3, 2);
+    }
+  }
+
+  // Skyhook ropes: one thin glowing segment per hooked actor.
+  updateHooks() {
+    if (!this.ropes) this.ropes = new Map();
+    for (const a of this.combat.actors) {
+      let r = this.ropes.get(a);
+      if (!a.hook) { if (r) r.visible = false; continue; }
+      if (!r) {
+        r = new THREE.Mesh(this.boltGeo, basic(0xdffbff));
+        this.scene.add(r);
+        this.ropes.set(a, r);
+      }
+      const p = a.p.pos, h = a.hook;
+      const sx = p.x + Math.cos(a.p.yaw) * 0.4, sy = p.y + 1.3, sz = p.z - Math.sin(a.p.yaw) * 0.4;
+      const len = Math.hypot(h.x - sx, h.y - sy, h.z - sz);
+      r.visible = true;
+      r.position.set((sx + h.x) / 2, (sy + h.y) / 2, (sz + h.z) / 2);
+      r.lookAt(h.x, h.y, h.z);
+      r.scale.set(0.06, 0.06, len);
+    }
+  }
+
   // ---------- overcast strikes ----------
   makeStrikeMesh(st) {
     const g = new THREE.Group();
     g.position.set(st.x, st.y + 0.25, st.z);
-    const ringMat = basic(0xff3b30, { transparent: true, opacity: 0.9, depthWrite: false });
+    const col = st.called ? 0xffb347 : 0xff3b30;   // a Heavy's beacon strike is orange
+    const ringMat = basic(col, { transparent: true, opacity: 0.9, depthWrite: false });
     const ring = new THREE.Mesh(new THREE.TorusGeometry(st.r, 0.35, 3, 32).rotateX(Math.PI / 2), ringMat);
     const inner = new THREE.Mesh(new THREE.TorusGeometry(1, 0.25, 3, 24).rotateX(Math.PI / 2), ringMat);
     const fill = new THREE.Mesh(new THREE.CircleGeometry(st.r, 32).rotateX(-Math.PI / 2),
@@ -633,6 +699,9 @@ export class CombatView {
       case 'spark': this.spark(e.x, e.y, e.z, e.color); break;
       case 'cloudStart': this.addCloud(e.cloud); break;
       case 'bolt': this.drawBolt(e); break;
+      case 'deployTurret': this.syncBuilt(); if (e.turret) this.deployPuff(e.turret); break;
+      case 'moveTurret': if (e.turret) this.deployPuff(e.turret); break;
+      case 'deployCrate': this.syncBuilt(); if (e.crate) this.deployPuff(e.crate); break;
       case 'strike': this.strikeImpact(e.x, e.y, e.z); break;
       case 'actorDeath': if (!e.actor.human) this.boom(e.x, e.y, e.z, 6, e.actor.team === 'red' ? 'edisc' : 'xbow'); break;
       case 'objDestroyed': this.boom(e.obj.x, e.obj.y + 2, e.obj.z, e.obj.type === 'fortress' ? 22 : 15, 'overcast'); break;
@@ -693,8 +762,12 @@ export class CombatView {
     for (const e of this.explosions) e.update(dt);
 
     // Turrets.
+    this.syncBuilt();
     c.turrets.forEach((tu, i) => {
       const v = this.turretMeshes[i];
+      if (!v) return;
+      v.g.visible = tu.alive || !tu.owner;   // a destroyed sentry is gone; base turrets leave a wreck
+      v.g.position.set(tu.x, tu.y, tu.z);
       v.head.visible = tu.alive;
       v.head.rotation.y = tu.yaw;
       v.head.rotation.x = -tu.pitch;
@@ -728,9 +801,11 @@ export class CombatView {
     this.updateWells(dt, t);
     this.updateStrikes(dt, t);
     this.updateClouds(dt);
+    this.updateHooks();
+    if (this.crateMeshes) for (const g of this.crateMeshes) g.userData.plus.rotation.y = t * 2;
     for (const [a, m] of this.actorModels) {
       m.group.visible = !a.dead;
-      if (!a.dead) m.update(a.p, t);
+      if (!a.dead) { m.update(a.p, t); m.setClass(a.lo.cls); }
     }
     c.objectives.forEach((o, i) => {
       const v = this.objMeshes[i];

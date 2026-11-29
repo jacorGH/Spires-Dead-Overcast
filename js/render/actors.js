@@ -163,6 +163,14 @@ export class PlayerModel {
     this.carryFlag = null;
   }
 
+  // Heavies are bulkier, scouts leaner.
+  setClass(cls) {
+    if (cls === this.cls) return;
+    this.cls = cls;
+    const s = cls === 'heavy' ? 1.12 : cls === 'scout' ? 0.94 : 1;
+    this.group.scale.set(s * (cls === 'heavy' ? 1.08 : 1), s, s);
+  }
+
   update(player, t) {
     const g = this.group;
     g.position.set(player.pos.x, player.pos.y, player.pos.z);

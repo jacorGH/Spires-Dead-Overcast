@@ -24,6 +24,8 @@ export class Player {
     this.energyMax = CFG.energyMax;   // packs change these
     this.regenMul = 1;
     this.jetMul = 1;
+    this.runMul = 1;
+    this.kbMul = 1;
     this.grounded = false;
     this.gn = { x: 0, y: 1, z: 0 };   // ground normal
     this.jumpCd = 0;
@@ -45,6 +47,8 @@ export class Player {
 
   // Explosion knockback (bolt jumps!). Unsticks you from the ground.
   applyImpulse(x, y, z) {
+    const k = this.kbMul;
+    x *= k; y *= k; z *= k;
     this.vel.x += x; this.vel.y += y; this.vel.z += z;
     if (y > 1) { this.grounded = false; this.noStick = 0.2; }
   }
@@ -114,7 +118,7 @@ export class Player {
     // --- Gravity (always) ---
     v.y -= C.gravity * h;
 
-    const wishSpeed = C.run.speed * wmag;
+    const wishSpeed = C.run.speed * this.runMul * wmag;
     const skiing = !!inp.ski;
     const steep = this.grounded && n.y < 0.62;
 

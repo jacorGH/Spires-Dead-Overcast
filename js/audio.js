@@ -98,6 +98,10 @@ export class Sound {
       case 'fire_shard': this.tone(2400, 0.05, 'square', 0.05, 0, -900); this.noise(0.04, 'highpass', 5000, 3000, 0.08); break;
       case 'fire_bolt': this.noise(0.25, 'highpass', 6000, 1500, 0.3); this.tone(80, 0.2, 'sawtooth', 0.12, 0, -30); break;
       case 'fire_grav': this.tone(120, 0.5, 'sine', 0.35, 0, -80); this.tone(240, 0.4, 'triangle', 0.08, 0, -200); break;
+      case 'hook':
+        this.tone(1400, 0.08, 'square', 0.1, 0, -600);
+        this.noise(0.12, 'highpass', 3000, 1500, 0.1);
+        break;
       case 'zap': this.noise(0.18, 'highpass', 4000, 1200, 0.18 * amount + 0.02); break;
       case 'chargeFull': this.tone(1320, 0.08, 'triangle', 0.1); this.tone(1760, 0.1, 'triangle', 0.08, 0.06); break;
       case 'enemy_fire': this.tone(620, 0.22, 'sawtooth', 0.05 * amount, 0, -380); break;

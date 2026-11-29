@@ -27,7 +27,7 @@ export function buildSky(pal = PALETTE) {
       uTop: { value: pal.skyTop.clone() },
       uHorizon: { value: pal.horizon.clone() },
       uBottom: { value: pal.ground.clone() },
-      uSun: { value: SUN_DIR },
+      uSun: { value: pal.sunDir || SUN_DIR },
       uSunOn: { value: pal.sun ? 1 : 0 },
       uMoon: { value: MOON_DIR },
       uFlash: { value: 0 },

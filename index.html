@@ -62,7 +62,7 @@
     <button id="btn-jump" data-btn="jump" data-look="1">JUMP<small>hold=ski</small></button>
     <button id="btn-ski" data-btn="ski" data-look="1">SKI<small>toggle</small></button>
     <button id="btn-wpn" class="small" data-btn="wpn">WPN<small>swap</small></button>
-    <button id="btn-pack" class="small" data-btn="pack">PACK<small>use</small></button>
+    <button id="btn-pack" class="small" data-btn="pack"><span id="ab-name">ABILITY</span><small id="ab-cool">ready</small></button>
     <button id="btn-loadout" data-btn="loadout">GEAR</button>
     <div id="sysbtns">
       <button data-btn="view" title="Camera">CAM</button>
@@ -86,18 +86,44 @@
         <div><b>Arc Crossbow:</b> hold FIRE to draw, release to shoot. A full draw hits hardest. <b>Bolt jump:</b> jump, then shoot your feet.</div>
         <div><b>Spiral Glaive</b> corkscrews in to what you aim at. <b>Thunderhead</b> becomes a lightning cloud. <b>Shard Repeater</b> ricochets once and hits harder after the bounce.</div>
         <div><b>Lightning Rifle</b> runs on jet energy and arcs between enemies (+50% airborne). <b>Gravity Cannon</b> opens a black hole where you aim; it pulls you too, so slingshot with it.</div>
+        <div><b>Classes</b> (pick at a station): <b>Scout</b> Skyhook grapple · <b>Assault</b> Shield · <b>Engineer</b> Sentry Turret + Ammo Crate · <b>Heavy</b> Strike Beacon. The ABILITY button uses it.</div>
+        <div>The small <b>diamond</b> near an enemy shows where to aim so your shot meets them.</div>
         <div>Stand on a <b>supply station</b> to heal, reload and swap gear.</div>
-        <div class="kb">Keyboard: WASD · mouse look · click fire · right-click/Shift jet · Space jump/ski · Q ski toggle · C/wheel swap · 1-3 weapon · F pack · I gear · V camera · R reset</div>
-        <div class="kb">Controller: L-stick move · R-stick look · RT fire · LT/LB jet · A jump/ski · X ski toggle · RB swap · B pack · D-pad up gear · Y camera</div>
+        <div class="kb">Keyboard: WASD · mouse look · click fire · right-click/Shift jet · Space jump/ski · Q ski toggle · C/wheel swap · 1-3 weapon · F ability · I gear · V camera · R reset</div>
+        <div class="kb">Controller: L-stick move · R-stick look · RT fire · LT/LB jet · A jump/ski · X ski toggle · RB swap · B ability · D-pad up gear · Y camera</div>
       </div>
       </details>
       <label class="row">Look sensitivity <input id="sens" type="range" min="0.3" max="2.5" step="0.05"><span id="sens-val">1.00</span></label>
       <label class="row"><input id="invert" type="checkbox"> Invert look Y</label>
+      <div class="row weather-row"><span>Weather</span><div id="weather-chips" class="wchips"></div></div>
+      <div id="weather-desc" class="wdesc"></div>
       <label class="row" id="defenses-row"><input id="defenses" type="checkbox" checked> Base defenses (turrets + drones). Off = free ski</label>
       <div class="buttons">
         <button id="go">DROP IN</button>
         <button id="restart" class="ghost" style="display:none">RESTART</button>
         <button id="clear-best" class="ghost">Reset best</button>
+      </div>
+      <div id="mp" class="mp">
+        <div class="sub">MULTIPLAYER <small>text friends a link · up to 12 troopers · friends replace bots</small></div>
+        <div id="mp-off" class="wdesc">Multiplayer runs in campaign missions. Pick a mission below, then invite from its menu.</div>
+        <div id="mp-on">
+          <label class="row">Call sign <input id="mp-name" maxlength="14" autocomplete="off" spellcheck="false"></label>
+          <div class="row mp-modes" id="mp-modes">
+            <label><input type="radio" name="mpmode" value="coop" checked> Co-op vs bots</label>
+            <label><input type="radio" name="mpmode" value="versus"> Versus (split squads)</label>
+          </div>
+          <div class="buttons"><button id="mp-host">INVITE FRIENDS</button></div>
+          <div id="mp-share" class="mp-share hidden">
+            <div class="mp-code">CODE <b id="mp-code">-----</b></div>
+            <div class="buttons">
+              <button id="mp-sharebtn">SHARE LINK</button>
+              <a id="mp-sms" class="btnlike" href="#">TEXT IT</a>
+              <button id="mp-copy" class="ghost">Copy</button>
+            </div>
+          </div>
+          <div id="mp-status" class="wdesc"></div>
+          <ul id="mp-players" class="mp-players"></ul>
+        </div>
       </div>
       <div class="modes">
         <div class="sub">CAMPAIGN · DEAD OVERCAST · SPINE VALLEY</div>
@@ -110,9 +136,11 @@
   <div id="loadout" class="hidden">
     <div class="panel">
       <h2>SUPPLY STATION</h2>
+      <div class="sub">CLASS</div>
+      <div id="lo-classes" class="chips"></div>
       <div class="sub">WEAPONS <small>pick up to 3</small></div>
       <div id="lo-weapons" class="chips"></div>
-      <div class="sub">PACK</div>
+      <div class="sub">MOD <small>tap again to remove</small></div>
       <div id="lo-packs" class="chips"></div>
       <div id="lo-desc"></div>
       <div class="buttons">

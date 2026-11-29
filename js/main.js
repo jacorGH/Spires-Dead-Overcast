@@ -13,7 +13,9 @@ import { Sound } from './audio.js';
 import { OUTLINE_SHARED } from './render/toon.js';
 import { buildTerrainMesh } from './render/terrainMesh.js';
 import { buildStructures } from './render/structures.js';
-import { buildSky, buildClouds, buildFarMountains, buildRocks, buildTrees, buildEnemySpire, PALETTE, STORM, SUN_DIR } from './render/environment.js';
+import { buildSky, buildClouds, buildFarMountains, buildRocks, buildTrees, buildEnemySpire } from './render/environment.js';
+import { pickWeather, WEATHER, WEATHER_ORDER, save as saveWeather, load as loadWeather } from './weather.js';
+import { buildPrecip } from './render/precip.js';
 import { Flag, PlayerModel, Ghost } from './render/actors.js';
 import { Particles, SpeedStreaks, FX_SHARED } from './render/fx.js';
 import { COLORS } from './world.js';
@@ -24,6 +26,9 @@ import { LoadoutUI } from './loadoutUI.js';
 import { rushHeight, buildRushWorld } from './rushmap.js';
 import { RushMatch } from './match.js';
 import { MISSIONS, loadProgress, saveProgress } from './rush.js';
+import { CLASSES } from './loadout.js';
+import { NetHost, NetClient, inviteUrl, shareInvite, smsHref, copyText, cleanCode } from './net.js';
+import { HostSync, ClientMatch } from './netsync.js';
 
 // ---------------------------------------------------------------- mode
 // ./            -> Flag Run sandbox
@@ -32,6 +37,8 @@ const params = new URLSearchParams(location.search);
 const MODE = params.get('mode') === 'rush' ? 'rush' : 'ctf';
 const MISSION = MODE === 'rush' ? (MISSIONS.find((m) => m.id === +params.get('m')) || MISSIONS[0]) : null;
 const ATT = MISSION && MISSION.role === 'defend' ? 'red' : 'blue';
+// ?join=CODE -> a friend's invite link: this phone becomes a guest in their match.
+const JOIN = MISSION ? cleanCode(params.get('join')) : '';
 
 // ---------------------------------------------------------------- renderer
 const canvas = document.getElementById('game');
@@ -43,10 +50,17 @@ const QUALITY = [2, 1.6, 1.3, 1.0];
 let qLevel = QUALITY.findIndex((q) => q <= Math.min(window.devicePixelRatio || 1, 2));
 if (qLevel < 0) qLevel = QUALITY.length - 1;
 
-const STORMY = MODE === 'rush';           // the campaign happens under the Dead Overcast
-const PAL = STORMY ? STORM : PALETTE;
+// Weather: ?w= in the URL, else the mission's own, else your saved pick for Flag Run.
+const W = pickWeather(params, MISSION);
+const CAMPAIGN = MODE === 'rush';
+const STORMY = W.clouds === 'storm';
+const SUN_DIR = new THREE.Vector3(...W.sunDir).normalize();
+const PAL = {
+  skyTop: new THREE.Color(W.sky.top), horizon: new THREE.Color(W.sky.horizon),
+  ground: new THREE.Color(W.sky.ground), sun: W.sky.sun, sunDir: SUN_DIR,
+};
 const scene = new THREE.Scene();
-scene.fog = STORMY ? new THREE.Fog(PAL.horizon.clone(), 180, 1900) : new THREE.Fog(PAL.horizon.clone(), 260, 2600);
+scene.fog = new THREE.Fog(PAL.horizon.clone(), W.fog[0], W.fog[1]);
 scene.background = PAL.horizon.clone();
 
 const camera = new THREE.PerspectiveCamera(CFG.camera.fov, 1, 0.15, 6000);
@@ -67,10 +81,10 @@ window.addEventListener('orientationchange', () => setTimeout(resize, 250));
 resize();
 
 // ---------------------------------------------------------------- lights
-const HEMI_I = STORMY ? 1.35 : 1.1, SUN_I = STORMY ? 1.45 : 2.3;
-const hemi = new THREE.HemisphereLight(STORMY ? 0xb8c3d4 : 0xd9ebff, STORMY ? 0x4a5444 : 0x6c7d58, HEMI_I);
+const HEMI_I = W.hemi[2], SUN_I = W.sun[1];
+const hemi = new THREE.HemisphereLight(W.hemi[0], W.hemi[1], HEMI_I);
 scene.add(hemi);
-const sun = new THREE.DirectionalLight(STORMY ? 0xd8dfea : 0xfff2dc, SUN_I);
+const sun = new THREE.DirectionalLight(W.sun[0], SUN_I);
 sun.castShadow = true;
 const SH = 110;
 sun.shadow.mapSize.set(2048, 2048);
@@ -91,11 +105,13 @@ scene.add(sky);
 scene.add(buildFarMountains());
 const clouds = buildClouds(STORMY);
 scene.add(clouds);
-const enemySpire = STORMY ? buildEnemySpire(40, -1250) : null;
+const enemySpire = CAMPAIGN ? buildEnemySpire(40, -1250) : null;
+const precip = W.precip ? buildPrecip(W.precip, W.precipRate) : null;
+if (precip) scene.add(precip);
 if (enemySpire) scene.add(enemySpire);
 let flash = 0;   // lightning / strike flash
 // Flag Run: snowy highlands like the key art. Campaign: snow only up high.
-const SNOW_LINE = STORMY ? 120 : 58;
+const SNOW_LINE = (CAMPAIGN ? 120 : 58) - W.snowDrop;
 scene.add(buildTerrainMesh(terrain, { snowLine: SNOW_LINE }));
 scene.add(buildStructures(world));
 scene.add(buildRocks(world.rocks));
@@ -136,9 +152,23 @@ scene.add(camera); // the first-person weapon hangs off the camera
 const me = combat.addActor({ team: 'blue', p: player, lo, human: true, name: 'You' });
 const view = new CombatView(scene, camera, combat, { jet: jetFx, dust: dustFx });
 const loUI = new LoadoutUI();
-const match = MODE === 'rush' ? new RushMatch(world, terrain, combat, MISSION, me) : null;
-if (match) for (const b of match.bots) view.addActorModel(b);
-combat.overcast = STORMY;
+const callSign = () => (input.settings.name || '').trim() || `Trooper-${Math.floor(Math.random() * 900 + 100)}`;
+let netClient = null, hostSync = null;
+const match = MODE !== 'rush' ? null
+  : JOIN ? new ClientMatch({
+    world, terrain, combat, mission: MISSION, me, net: { send: (m) => netClient && netClient.send(m) }, name: callSign(),
+    onRoster: () => { syncModels(); renderPlayers(); }, onStatus: (k, m) => netStatus(k, m),
+  })
+  : new RushMatch(world, terrain, combat, MISSION, me);
+// One model per trooper that isn't you (bots, and friends in multiplayer).
+function syncModels() {
+  for (const a of combat.actors) if (a !== me && !view.actorModels.has(a)) view.addActorModel(a);
+}
+if (match) syncModels();
+if (JOIN) { const s = match.mode.spawnFor(me.team); player.spawn(s, s.yaw); }
+combat.overcast = W.strikes;
+combat.visMul = W.vis;
+combat.wind = W.wind;
 let resultsShown = false;
 let shake = 0;
 
@@ -180,7 +210,7 @@ sensEl.addEventListener('input', () => {
 invEl.addEventListener('change', () => { input.settings.invertY = invEl.checked; input.saveSettings(); });
 const defEl = document.getElementById('defenses');
 defEl.checked = input.settings.defenses !== false;
-combat.enabled = defEl.checked;
+combat.enabled = MISSION ? true : defEl.checked;   // campaign defences are always on
 defEl.addEventListener('change', () => {
   combat.enabled = defEl.checked;
   input.settings.defenses = defEl.checked;
@@ -234,6 +264,23 @@ goBtn.addEventListener('click', resume);
     b.disabled = locked;
     b.addEventListener('click', () => { location.search = `?mode=rush&m=${m.id}`; });
     box.appendChild(b);
+  }
+  // Weather picker: Flag Run remembers your pick; a mission uses its own unless you override it.
+  const wBox = document.getElementById('weather-chips');
+  const wDesc = document.getElementById('weather-desc');
+  wDesc.textContent = `${W.name}: ${W.desc}`;
+  const chosen = params.get('w') || (MISSION && MISSION.weather) || loadWeather() || 'clear';
+  for (const id of [...WEATHER_ORDER, 'random']) {
+    const b = document.createElement('button');
+    b.className = `wchip ${chosen === id ? 'on' : ''}`;
+    b.textContent = id === 'random' ? 'Random' : WEATHER[id].name;
+    b.addEventListener('click', () => {
+      const q = new URLSearchParams(location.search);
+      if (!CAMPAIGN) saveWeather(id);
+      q.set('w', id);
+      location.search = q.toString();
+    });
+    wBox.appendChild(b);
   }
   const ctf = document.getElementById('to-ctf');
   ctf.textContent = MODE === 'ctf' ? 'Flag Run (playing)' : 'Flag Run sandbox';
@@ -315,6 +362,7 @@ function updateCamera(dt) {
 }
 
 // ---------------------------------------------------------------- shooting
+const _abDir = new THREE.Vector3();
 const _aim = new THREE.Vector3(), _org = new THREE.Vector3(), _dir = new THREE.Vector3();
 function fireWeapon(charge = 1) {
   const cp = Math.cos(player.pitch);
@@ -340,7 +388,8 @@ function fireWeapon(charge = 1) {
   else _org.set(player.pos.x + rx * 0.35 + fx * 0.6, player.pos.y + 1.5 + fy * 0.6, player.pos.z + rz * 0.35 + fz * 0.6);
   _dir.subVectors(_aim, _org).normalize();
   const id = lo.weapon.id;
-  if (combat.tryFire(me, _org, _dir, { charge, aimDist: _aim.distanceTo(_org) })) {
+  const opts = { charge, aimDist: _aim.distanceTo(_org) };
+  if (match && match.isClient ? match.fire(me, _org, _dir, opts) : combat.tryFire(me, _org, _dir, opts)) {
     view.kick(id);
     const col = view.C[id];
     for (let i = 0; i < 4; i++) {
@@ -354,6 +403,7 @@ function fireWeapon(charge = 1) {
 function distTo(e) { return Math.hypot(e.x - player.pos.x, e.y - player.pos.y, e.z - player.pos.z); }
 
 function handleCombatEvent(e) {
+  if (e.to && e.to !== 'host') return;   // meant for a friend's phone
   view.handle(e);
   switch (e.type) {
     case 'fire':
@@ -384,6 +434,12 @@ function handleCombatEvent(e) {
         hud.feed(`${who} &rarr; ${e.actor.name}`, e.actor.team === me.team ? 'loss' : '');
       }
       break;
+    case 'hook': if (e.human) sound.sfx('hook'); break;
+    case 'beaconThrow': if (e.human) { sound.sfx('fire_glaive'); hud.toast('BEACON OUT — STRIKE INCOMING', 1.5); } break;
+    case 'deployTurret': if (e.human) { sound.sfx('deploy'); hud.toast('SENTRY TURRET DEPLOYED', 1.5); } break;
+    case 'moveTurret': if (e.turret.owner === me) { sound.sfx('deploy'); hud.toast('SENTRY MOVED', 1.2); } break;
+    case 'deployCrate': if (e.human) { sound.sfx('deploy'); hud.toast('AMMO CRATE DEPLOYED — HEALS AND RELOADS YOUR TEAM', 2); } break;
+    case 'crate': sound.sfx('station'); hud.toast('RESUPPLIED', 1); break;
     case 'immune': hud.toast('NOT ACTIVE YET — HIT THE CURRENT SECTOR', 1); break;
     case 'bolt': if (e.storm) { const d = distTo({ x: e.segs[0][3], y: e.segs[0][4], z: e.segs[0][5] }); if (d < 160) sound.sfx('zap', 1 - d / 160); } break;
     case 'cloudStart': { const d = distTo(e.cloud); if (d < 200) sound.sfx('thunder', 0.5 * (1 - d / 200)); break; }
@@ -427,6 +483,7 @@ function handleCombatEvent(e) {
       break;
     case 'deploy': sound.sfx('deploy'); hud.toast('SUPPLY STATION DEPLOYED'); break;
     case 'msg': hud.toast(e.text); break;
+    case 'respawned': camY = null; hud.toast('REDEPLOYED'); break;
     case 'empty': sound.sfx('empty'); hud.toast('OUT OF AMMO — swap or resupply', 1.2); break;
     case 'bounce': sound.sfx('bounce'); break;
     default: break;
@@ -497,7 +554,11 @@ function openLoadout() {
   input.releaseAll();
   if (document.pointerLockElement) document.exitPointerLock();
   loUI.open(lo, (applied) => {
-    if (applied) { lo.applyTo(player); player.energy = player.energyMax; sound.sfx('swap'); hud.toast('GEAR EQUIPPED'); }
+    if (applied) {
+      lo.applyTo(player); player.energy = player.energyMax; sound.sfx('swap'); hud.toast('GEAR EQUIPPED');
+      me.maxHealth = CLASSES[lo.cls].hp; me.health = me.maxHealth;
+      if (match && match.isClient) match.sendKit(lo);
+    }
     input.releaseAll();
     input.requestLock();
   });
@@ -581,6 +642,140 @@ function landFx(impact) {
   }
 }
 
+function stepMatch(dt) {
+  const r = match.update(dt);
+  if (hostSync) hostSync.tick(dt, r.combat, r.mode);
+  for (const e of r.combat) handleCombatEvent(e);
+  for (const e of r.mode) handleModeEvent(e);
+}
+
+// ---------------------------------------------------------------- multiplayer lobby
+const mpName = document.getElementById('mp-name');
+const mpStatus = document.getElementById('mp-status');
+const mpPlayers = document.getElementById('mp-players');
+const mpHostBtn = document.getElementById('mp-host');
+const netBadge = MISSION ? document.createElement('div') : null;
+if (netBadge) { netBadge.id = 'netbadge'; document.getElementById('hud').appendChild(netBadge); }
+document.getElementById('mp-off').classList.toggle('hidden', !!MISSION);
+document.getElementById('mp-on').classList.toggle('hidden', !MISSION);
+mpName.value = input.settings.name || '';
+mpName.addEventListener('change', () => { input.settings.name = mpName.value.trim().slice(0, 14); input.saveSettings(); });
+// Typing a call sign must not steer the trooper.
+for (const ev of ['keydown', 'keyup']) mpName.addEventListener(ev, (e) => e.stopPropagation());
+
+function renderPlayers() {
+  if (!match || !(hostSync || match.isClient)) { mpPlayers.innerHTML = ''; return; }
+  const humans = combat.actors.filter((a) => a === me || a.remote || a.isPlayer || a.human);
+  mpPlayers.innerHTML = humans.map((a) => `<li class="${a.team} ${a === me ? 'you' : ''}">${a === me ? `${callSign()} (you)` : a.name}</li>`).join('');
+}
+
+function updateNetBadge() {
+  const on = !!(hostSync || (match && match.isClient && match.ready));
+  netBadge.classList.toggle('on', on);
+  if (!on) return;
+  if (hostSync) {
+    netBadge.textContent = `HOSTING ${hostSync.code} · ${hostSync.clients.size} friend${hostSync.clients.size === 1 ? '' : 's'}`;
+    netBadge.classList.remove('bad');
+  } else {
+    const lag = match.lagging;
+    netBadge.textContent = lag ? 'CONNECTION TROUBLE…' : `SQUAD ${netClient ? netClient.code : ''}`;
+    netBadge.classList.toggle('bad', lag);
+  }
+}
+
+async function startHosting() {
+  mpHostBtn.disabled = true;
+  mpStatus.textContent = 'Opening a game…';
+  input.settings.name = mpName.value.trim().slice(0, 14); input.saveSettings();
+  const versus = document.querySelector('input[name=mpmode]:checked').value === 'versus';
+  try {
+    const net = new NetHost({
+      onJoin: () => { mpStatus.textContent = 'A friend is connecting…'; },
+      onMsg: (peer, m) => hostSync && hostSync.onMsg(peer, m),
+      onLeave: (peer) => hostSync && hostSync.leave(peer),
+      onError: (e) => { mpStatus.textContent = `Network: ${e.type || e.message}`; },
+    });
+    await net.start();
+    hostSync = new HostSync({
+      net, match, combat, mission: MISSION, weather: W, hostName: callSign(), versus,
+      onRoster: () => { syncModels(); renderPlayers(); },
+      onToast: (t) => { hud.toast(t, 2); hud.feed(t); mpStatus.textContent = t; },
+    });
+    me.name = callSign();
+    const url = inviteUrl(net.code, MISSION.id, W.id);
+    document.getElementById('mp-share').classList.remove('hidden');
+    document.getElementById('mp-code').textContent = net.code;
+    document.getElementById('mp-sms').href = smsHref(url, net.code);
+    document.getElementById('mp-sharebtn').onclick = async () => {
+      const r = await shareInvite(url, MISSION.name, net.code);
+      if (r === 'copied') mpStatus.textContent = 'Link copied — paste it into a text.';
+    };
+    document.getElementById('mp-copy').onclick = async () => {
+      mpStatus.textContent = (await copyText(url)) ? 'Link copied.' : url;
+    };
+    document.getElementById('mp-modes').style.display = 'none';
+    mpHostBtn.style.display = 'none';
+    mpStatus.textContent = `Hosting ${versus ? 'versus' : 'co-op'}. Send the link — friends drop in and take over bots. Keep this app open.`;
+    renderPlayers();
+    // Open the share sheet right away; that's what the button promised.
+    shareInvite(url, MISSION.name, net.code).catch(() => {});
+  } catch (e) {
+    mpHostBtn.disabled = false;
+    mpStatus.textContent = e.message || 'Could not start multiplayer.';
+  }
+}
+mpHostBtn.addEventListener('click', startHosting);
+
+function netStatus(kind, m) {
+  if (kind === 'joined') {
+    mpStatus.textContent = `In the squad! ${m.versus ? 'Versus match.' : 'Co-op vs bots.'} Tap DROP IN.`;
+    goBtn.disabled = false;
+    goBtn.textContent = 'DROP IN';
+    renderPlayers();
+  } else if (kind === 'wrongMission') {
+    const q = new URLSearchParams(location.search); q.set('m', m.m); q.set('w', m.w);
+    location.search = q.toString();
+  } else if (kind === 'rejected') {
+    mpStatus.textContent = m.why || 'The host turned the connection down.';
+    goBtn.disabled = true;
+  } else if (kind === 'hostLeft') {
+    hostGone();
+  }
+}
+
+function hostGone() {
+  hud.banner('HOST LEFT<br><small>the match is over</small>', 4, 'red');
+  mpStatus.textContent = 'The host left. Open the menu to play solo.';
+  setTimeout(() => { pause(); goBtn.textContent = 'PLAY SOLO'; goBtn.disabled = false; goBtn.onclick = () => { location.search = `?mode=rush&m=${MISSION.id}`; }; }, 2500);
+}
+
+async function joinGame() {
+  document.getElementById('mp-modes').style.display = 'none';
+  mpHostBtn.style.display = 'none';
+  goBtn.disabled = true;
+  goBtn.textContent = 'JOINING…';
+  menuTitle.textContent = `JOINING SQUAD ${JOIN}`;
+  mpStatus.textContent = 'Connecting to your friend…';
+  netClient = new NetClient(JOIN, {
+    onMsg: (m) => match.onMsg(m),
+    onClose: () => hostGone(),
+    onError: (e) => { mpStatus.textContent = e.message; },
+  });
+  try {
+    await netClient.connect();
+    mpStatus.textContent = 'Connected. Waiting for the host…';
+    match.name = callSign();
+    match.hello(lo);
+  } catch (e) {
+    mpStatus.textContent = `${e.message} You can still play the mission solo.`;
+    goBtn.disabled = false;
+    goBtn.textContent = 'PLAY SOLO';
+    goBtn.onclick = () => { location.search = `?mode=rush&m=${MISSION.id}`; };
+  }
+}
+if (JOIN) joinGame();
+window.addEventListener('pagehide', () => { if (hostSync) hostSync.close(); if (netClient) netClient.close(); });
+
 // ---------------------------------------------------------------- loop
 let last = performance.now();
 let t = 0;
@@ -599,7 +794,8 @@ function frame(now) {
     if (inp.pause) { pause(); }
     if (inp.view) thirdPerson = !thirdPerson;
     if (inp.reset) {
-      if (match) { if (!combat.dead) combat.hurt(me, 999, player.pos.x, player.pos.y, player.pos.z); }
+      if (match && match.isClient) match.suicide();
+      else if (match) { if (!combat.dead) combat.hurt(me, 999, player.pos.x, player.pos.y, player.pos.z); }
       else { respawn(); hud.banner('RESET', 1); }
     }
     if (inp.loadout) {
@@ -608,7 +804,12 @@ function frame(now) {
     }
     if (inp.next) { lo.cycle(1); sound.sfx('swap'); }
     if (inp.select >= 0) { lo.select(inp.select); sound.sfx('swap'); }
-    if (inp.pack) combat.usePack(me);
+    if (inp.pack) {
+      // Abilities aim where you look (Skyhook, Beacon).
+      const cp = camera.position, f = camera.getWorldDirection(_abDir);
+      if (match && match.isClient) match.ability(cp, f);
+      else combat.useAbility(me, { x: cp.x, y: cp.y, z: cp.z }, { x: f.x, y: f.y, z: f.z });
+    }
 
     player.yaw -= inp.lookX;
     player.pitch = Math.max(-1.45, Math.min(1.45, player.pitch - inp.lookY));
@@ -638,9 +839,7 @@ function frame(now) {
       player.events.land = 0; player.events.jump = false;
     }
     if (match) {
-      const r = match.update(dt);
-      for (const e of r.combat) handleCombatEvent(e);
-      for (const e of r.mode) handleModeEvent(e);
+      stepMatch(dt);
     } else {
       for (const e of combat.update(dt)) handleCombatEvent(e);
     }
@@ -666,7 +865,11 @@ function frame(now) {
     }
 
     spawnFx(dt);
+  } else if (match && (hostSync || match.isClient)) {
+    // Multiplayer never pauses: the host keeps running the match for everyone.
+    stepMatch(dt);
   }
+  if (netBadge) updateNetBadge();
 
   // Flags.
   if (flagsOn) blueFlag.update(t);
@@ -694,13 +897,14 @@ function frame(now) {
   updateSun();
   sky.position.copy(camera.position);
   clouds.rotation.y = t * (STORMY ? 0.006 : 0.0025);
-  if (STORMY) {
+  if (precip) precip.userData.update(t, camera.position, W.wind);
+  {
     // Random sheet lightning inside the overcast, plus strike flashes.
-    if (running && Math.random() < dt * 0.08) flash = Math.max(flash, 0.35 + Math.random() * 0.4);
+    if (running && Math.random() < dt * W.lightning) flash = Math.max(flash, 0.35 + Math.random() * 0.4);
     flash = Math.max(0, flash - dt * 3.5);
     sky.material.uniforms.uFlash.value = flash;
     hemi.intensity = HEMI_I + flash * 1.6;
-    enemySpire.userData.glow.color.setHex(Math.sin(t * 2) > 0.6 ? 0xff6a5a : 0xff3b30);
+    if (enemySpire) enemySpire.userData.glow.color.setHex(Math.sin(t * 2) > 0.6 ? 0xff6a5a : 0xff3b30);
     // Warn the player when they're standing in a strike zone.
     let inZone = false;
     for (const st of combat.strikes) {
@@ -716,6 +920,7 @@ function frame(now) {
 
   hud.update(dt, player, match ? null : game, camera, THREE, combat, lo);
   if (match) hud.rush(dt, match, camera, THREE);
+  hud.lead(camera, THREE, combat, player, lo);
   sound.update(player, player.grounded);
 
   renderer.render(scene, camera);

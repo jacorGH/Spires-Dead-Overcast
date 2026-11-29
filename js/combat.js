@@ -7,7 +7,7 @@
 // update() for FX/HUD; "human-centric" events (hurt, death, hit, kill) are
 // only emitted for things that involve the human.
 
-import { GRAV_BLAST, GLAIVE_BURST } from './loadout.js';
+import { GRAV_BLAST, GLAIVE_BURST, CLASSES, BEACON } from './loadout.js';
 
 export const ENEMY_WEAPONS = {
   plasma: { id: 'plasma', color: 0xff9a3c, speed: 72, inherit: 0, grav: 0, radius: 0.45, life: 3.5, splash: 5, dmg: 15, imp: 11, explodeOnExpire: false },
@@ -36,6 +36,10 @@ export class Combat {
     this.actors = [];
     this.human = null;
     this.deployed = null;
+    this.crates = [];             // engineer ammo crates
+    this.nid = 0;                 // network ids for projectiles, wells, strikes, clouds
+    this.visMul = 1;              // weather: how far bots and turrets can see
+    this.wind = [0, 0];           // weather: push on airborne troopers (m/s²)
 
     const D = world.defense;
     this.gens = D.gens.map((g, i) => ({ ...g, kind: 'gen', i, hp: 300, max: 300, alive: true, respawn: 0, respawnTime: 60, enabled: true }));
@@ -51,10 +55,11 @@ export class Combat {
   addActor({ team, p, lo, human = false, name = 'Player', bot = null }) {
     const a = {
       id: this.actors.length, team, p, lo, human, name, bot,
-      health: 100, maxHealth: 100, dead: false, deadT: 0, waiting: false, lastHurt: 99,
+      health: 100, maxHealth: 100, dead: false, deadT: 0, waiting: false, lastHurt: 99, hook: null, crateT: 0,
       kills: 0, deaths: 0, midairs: 0, onStation: null,
     };
     lo.applyTo(p);
+    a.maxHealth = a.health = CLASSES[lo.cls].hp;
     this.actors.push(a);
     if (human) this.human = a;
     return a;
@@ -62,6 +67,8 @@ export class Combat {
 
   respawnActor(a, pos, yaw) {
     a.lo.applyTo(a.p);
+    a.maxHealth = CLASSES[a.lo.cls].hp;
+    a.hook = null;
     a.p.spawn(pos, yaw);
     a.health = a.maxHealth;
     a.dead = false;
@@ -113,18 +120,18 @@ export class Combat {
     if (w.energyCost) {
       if (a.p.energy < w.energyCost) {
         lo.cool = 0.25;
-        if (a.human) this.emit({ type: 'msg', text: 'NOT ENOUGH ENERGY' });
+        this.emitTo(a, { type: 'msg', text: 'NOT ENOUGH ENERGY' });
         return false;
       }
       a.p.energy -= w.energyCost;
     } else {
-      if ((lo.ammo[w.id] || 0) <= 0) { lo.cool = 0.35; if (a.human) this.emit({ type: 'empty' }); return false; }
+      if ((lo.ammo[w.id] || 0) <= 0) { lo.cool = 0.35; this.emitTo(a, { type: 'empty' }); return false; }
       lo.ammo[w.id]--;
     }
     lo.cool = w.refire;
     if (w.hitscan) {
       this.fireBolt(a, origin, dir, w);
-      this.emit({ type: 'fire', weapon: w.id, human: a.human, x: origin.x, y: origin.y, z: origin.z });
+      this.emit({ type: 'fire', weapon: w.id, human: a.human, by: a.id, x: origin.x, y: origin.y, z: origin.z });
       return true;
     }
     let dx = dir.x, dy = dir.y, dz = dir.z;
@@ -150,7 +157,7 @@ export class Combat {
       p.stopAt = Math.min(w.stopRange[1], Math.max(w.stopRange[0], want));
     }
     if (w.spiral) this.setupSpiral(p, origin, { x: dx, y: dy, z: dz });
-    this.emit({ type: 'fire', weapon: w.id, human: a.human, x: origin.x, y: origin.y, z: origin.z, charge: mul });
+    this.emit({ type: 'fire', weapon: w.id, human: a.human, by: a.id, x: origin.x, y: origin.y, z: origin.z, charge: mul });
     return true;
   }
 
@@ -218,6 +225,7 @@ export class Combat {
   // Thunderhead: a small cloud that rains lightning around where the canister landed.
   makeCloud(x, y, z, def, team, owner) {
     const c = { x, y: y + def.cloudH, z, gy: y, t: 0, next: 0.2, left: def.cloudBolts, def, team, owner };
+    c.nid = ++this.nid;
     this.clouds.push(c);
     this.emit({ type: 'cloudStart', cloud: c });
   }
@@ -246,6 +254,7 @@ export class Combat {
 
   spawn(def, team, owner, x, y, z, vx, vy, vz) {
     const p = { def, team, owner, x, y, z, vx, vy, vz, t: 0 };
+    p.nid = ++this.nid;
     this.proj.push(p);
     return p;
   }
@@ -284,7 +293,7 @@ export class Combat {
     } else if (hit) {
       this.emit({ type: 'spark', x: hx, y: hy, z: hz, color: 'bolt' });
     }
-    this.emit({ type: 'bolt', segs, team: a.team, human: a.human, airshock: air && !!(hit && hit.kind === 'target') });
+    this.emit({ type: 'bolt', segs, team: a.team, human: a.human, by: a.id, airshock: air && !!(hit && hit.kind === 'target') });
   }
 
   livingEnemies(team) {
@@ -307,38 +316,134 @@ export class Combat {
     } else this.damageTarget(t, dmg, true, def.id, attacker);
   }
 
-  // ---------------------------------------------------------------- packs
-  usePack(a) {
-    if (a.dead) return;
-    const lo = a.lo, player = a.p;
-    if (lo.pack === 'shield') {
-      if (!lo.shieldOn && player.energy < 8) { if (a.human) this.emit({ type: 'msg', text: 'NOT ENOUGH ENERGY' }); return; }
+  // Events meant for one trooper: the local human gets them as-is; a remote
+  // human (multiplayer) gets them tagged with their peer so the host can forward them.
+  emitTo(a, e) {
+    if (!a) return;
+    if (a.human) { e.to = 'host'; this.emit(e); }
+    else if (a.remote) { e.to = a.remote; this.emit(e); }
+  }
+
+  // ---------------------------------------------------------------- class abilities
+  // origin/dir = where the player is aiming (Skyhook and Beacon use them).
+  useAbility(a, origin = null, dir = null) {
+    if (a.dead) return false;
+    const lo = a.lo, p = a.p, k = CLASSES[lo.cls];
+    const say = (text) => this.emitTo(a, { type: 'msg', text });
+    if (k.ability === 'skyhook' && a.hook) { this.releaseHook(a); return true; }
+    if (k.ability === 'shield') {
+      if (!lo.shieldOn && p.energy < 8) { say('NOT ENOUGH ENERGY'); return false; }
       lo.shieldOn = !lo.shieldOn;
-      if (a.human) this.emit({ type: 'shield', on: lo.shieldOn });
-    } else if (lo.pack === 'station') {
-      if (a.human) this.deploy(a);
-    } else if (a.human) {
-      this.emit({ type: 'msg', text: lo.pack ? `${lo.pack.toUpperCase()} PACK IS ALWAYS ON` : 'NO PACK — GRAB ONE AT A STATION' });
+      this.emitTo(a, { type: 'shield', on: lo.shieldOn });
+      return true;
+    }
+    if (lo.abilityCool > 0) { say(`${k.abilityName} READY IN ${Math.ceil(lo.abilityCool)}s`); return false; }
+    const o = origin || { x: p.pos.x, y: p.pos.y + 1.6, z: p.pos.z };
+    const d = dir || { x: -Math.sin(p.yaw) * Math.cos(p.pitch), y: Math.sin(p.pitch), z: -Math.cos(p.yaw) * Math.cos(p.pitch) };
+    if (k.ability === 'skyhook') {
+      const probe = { def: { radius: 0.2 }, team: a.team, owner: a, worldOnly: true };
+      for (let s = 2; s <= 90; s += 1.5) {
+        const x = o.x + d.x * s, y = o.y + d.y * s, z = o.z + d.z * s;
+        if (this.collide(probe, x, y, z)) {
+          a.hook = { x, y, z, t: 0 };
+          lo.abilityCool = k.cooldown;
+          this.emit({ type: 'hook', actor: a, x, y, z, human: a.human, by: a.id });
+          return true;
+        }
+      }
+      say('NOTHING TO HOOK');
+      return false;
+    }
+    if (k.ability === 'beacon') {
+      const v = p.vel;
+      this.spawn(BEACON, a.team, a, o.x, o.y, o.z, d.x * BEACON.speed + v.x * 0.5, d.y * BEACON.speed + v.y * 0.5 + 4, d.z * BEACON.speed + v.z * 0.5);
+      lo.abilityCool = k.cooldown;
+      this.emit({ type: 'beaconThrow', x: o.x, y: o.y, z: o.z, human: a.human, by: a.id });
+      return true;
+    }
+    if (k.ability === 'deploy') return this.deploy(a);
+    return false;
+  }
+
+  releaseHook(a) {
+    if (!a.hook) return;
+    a.hook = null;
+    this.emit({ type: 'hookEnd', actor: a });
+  }
+
+  updateHooks(dt) {
+    for (const a of this.actors) {
+      const h = a.hook;
+      if (!h) continue;
+      if (a.dead) { a.hook = null; continue; }
+      h.t += dt;
+      const p = a.p;
+      const dx = h.x - p.pos.x, dy = h.y - (p.pos.y + 1), dz = h.z - p.pos.z;
+      const d = Math.hypot(dx, dy, dz);
+      if (d < 3.5 || h.t > 1.8) { this.releaseHook(a); continue; }
+      const acc = 62;
+      p.vel.x += (dx / d) * acc * dt;
+      p.vel.y += (dy / d) * acc * dt + 12 * dt; // a little lift to beat gravity
+      p.vel.z += (dz / d) * acc * dt;
+      p.grounded = false;
+      p.noStick = 0.15;
     }
   }
 
+  // Engineer: turret first, then ammo crate; after that, deploying moves the turret.
   deploy(a) {
-    const player = a.p, lo = a.lo, p = player.pos;
-    if (!player.grounded || player.gn.y < 0.8 || player.hSpeed > 18) {
-      this.emit({ type: 'msg', text: 'DEPLOY ON FLAT GROUND' });
+    const player = a.p, p = player.pos;
+    if (!player.grounded || player.gn.y < 0.75 || player.hSpeed > 20) {
+      this.emitTo(a, { type: 'msg', text: 'DEPLOY ON FLAT GROUND' });
       return false;
     }
     const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw);
     const x = p.x + fx * 3.2, z = p.z + fz * 3.2;
-    const onTerrain = Math.abs(p.y - this.terrain.height(p.x, p.z)) < 0.35;
+    const onTerrain = Math.abs(p.y - this.terrain.height(p.x, p.z)) < 0.4;
     const y = onTerrain ? this.terrain.height(x, z) : p.y;
-    if (Math.abs(y - p.y) > 1.6) { this.emit({ type: 'msg', text: 'TOO STEEP TO DEPLOY' }); return false; }
-    this.deployed = { x, y, z, fixed: false, yaw: player.yaw, team: a.team };
-    lo.pack = null;
-    lo.save();
-    this.emit({ type: 'deploy', x, y, z });
+    if (Math.abs(y - p.y) > 1.8) { this.emitTo(a, { type: 'msg', text: 'TOO STEEP TO DEPLOY' }); return false; }
+    const k = CLASSES[a.lo.cls];
+    const mine = this.turrets.find((t) => t.owner === a && t.alive);
+    const crate = this.crates.find((c) => c.owner === a);
+    if (!mine || (crate && mine)) {
+      if (mine) { mine.x = x; mine.y = y; mine.z = z; this.emit({ type: 'moveTurret', turret: mine }); }
+      else {
+        const t = {
+          kind: 'turret', i: this.turrets.length, x, y, z, team: a.team, group: null, owner: a, small: true,
+          hp: 110, max: 110, alive: true, respawn: 0, respawnTime: null, cool: 1, yaw: player.yaw + Math.PI, pitch: 0, enabled: true,
+        };
+        this.turrets.push(t); this.targets.push(t);
+        this.emit({ type: 'deployTurret', turret: t, human: a.human, by: a.id });
+      }
+    } else {
+      const c = { x, y, z, team: a.team, owner: a, yaw: player.yaw };
+      this.crates.push(c);
+      this.emit({ type: 'deployCrate', crate: c, human: a.human, by: a.id });
+    }
+    a.lo.abilityCool = k.cooldown;
     return true;
   }
+
+  // Ammo crates top up teammates standing next to them (bots too).
+  updateCrates(dt) {
+    for (const a of this.actors) {
+      a.crateT -= dt;
+      if (a.dead || a.crateT > 0) continue;
+      for (const c of this.crates) {
+        if (c.team !== a.team) continue;
+        if (Math.hypot(a.p.pos.x - c.x, a.p.pos.z - c.z) > 3.2 || Math.abs(a.p.pos.y - c.y) > 3) continue;
+        a.health = Math.min(a.maxHealth, a.health + a.maxHealth * 0.5);
+        a.lo.refill();
+        a.p.energy = a.p.energyMax;
+        a.crateT = 4;
+        this.emitTo(a, { type: 'crate' });
+        break;
+      }
+    }
+  }
+
+  // Back-compat for older callers.
+  usePack(a) { return this.useAbility(a); }
 
   // ---------------------------------------------------------------- damage
   hurt(a, dmg, sx, sy, sz, attacker = null, def = null, direct = false) {
@@ -348,19 +453,19 @@ export class Combat {
       const cost = dmg * 1.3;
       if (p.energy >= cost) {
         p.energy -= cost;
-        if (a.human) this.emit({ type: 'shieldHit', sx, sy, sz });
+        this.emitTo(a, { type: 'shieldHit', sx, sy, sz });
         return;
       }
       dmg -= p.energy / 1.3;
       p.energy = 0;
       lo.shieldOn = false;
-      if (a.human) this.emit({ type: 'shield', on: false });
+      this.emitTo(a, { type: 'shield', on: false });
     }
     a.health -= dmg;
     a.lastHurt = 0;
-    if (a.human) this.emit({ type: 'hurt', dmg, sx, sy, sz });
-    if (attacker && attacker.human && attacker !== a) {
-      this.emit({ type: 'hit', kind: 'actor', name: a.name, direct, frac: Math.max(0, a.health / a.maxHealth) });
+    this.emitTo(a, { type: 'hurt', dmg, sx, sy, sz });
+    if (attacker && attacker !== a) {
+      this.emitTo(attacker, { type: 'hit', kind: 'actor', name: a.name, direct, frac: Math.max(0, a.health / a.maxHealth) });
     }
     if (a.health <= 0) this.killActor(a, attacker, def, direct);
   }
@@ -370,7 +475,7 @@ export class Combat {
     const midair = !!(direct && def && !def.auto && !p.grounded && p.airTime > 0.3);
     a.health = 0;
     a.dead = true;
-    a.deadT = a.human ? 3 : 5;
+    a.deadT = a.human || a.remote ? 3 : 5;
     a.waiting = false;
     a.deaths++;
     a.lo.shieldOn = false;
@@ -379,19 +484,19 @@ export class Combat {
     p.jetting = false;
     if (attacker && attacker !== a) { attacker.kills++; if (midair) attacker.midairs++; }
     this.emit({ type: 'actorDeath', actor: a, attacker, midair, x, y, z, weapon: def ? def.id : null });
-    if (a.human) this.emit({ type: 'death', x, y, z, killer: attacker && attacker !== a ? attacker.name : null });
-    if (attacker && attacker.human && attacker !== a) this.emit({ type: 'kill', kind: 'actor', name: a.name, midair, x, y, z });
+    this.emitTo(a, { type: 'death', x, y, z, killer: attacker && attacker !== a ? attacker.name : null });
+    if (attacker && attacker !== a) this.emitTo(attacker, { type: 'kill', kind: 'actor', name: a.name, midair, x, y, z });
   }
 
   damageTarget(t, amt, direct, weapon, attacker) {
     if (!t.alive || amt <= 0) return;
     if (!t.enabled) {
-      if (attacker && attacker.human) this.emit({ type: 'immune', kind: t.kind });
+      if (attacker) this.emitTo(attacker, { type: 'immune', kind: t.kind });
       return;
     }
     t.hp -= amt;
     const pos = this.centerOf(t);
-    if (attacker && attacker.human) this.emit({ type: 'hit', kind: t.kind, x: pos.x, y: pos.y, z: pos.z, direct, frac: Math.max(0, t.hp / t.max), id: t.id });
+    if (attacker) this.emitTo(attacker, { type: 'hit', kind: t.kind, x: pos.x, y: pos.y, z: pos.z, direct, frac: Math.max(0, t.hp / t.max), id: t.id });
     if (t.hp > 0) return;
     t.alive = false;
     t.hp = 0;
@@ -399,7 +504,7 @@ export class Combat {
     const midair = t.kind === 'drone' && direct && weapon !== 'shard';
     if (attacker) { attacker.kills++; if (midair) attacker.midairs++; }
     this.emit({ type: 'targetDestroyed', target: t, attacker, x: pos.x, y: pos.y, z: pos.z });
-    if (attacker && attacker.human) this.emit({ type: 'kill', kind: t.kind, x: pos.x, y: pos.y, z: pos.z, midair });
+    if (attacker) this.emitTo(attacker, { type: 'kill', kind: t.kind, x: pos.x, y: pos.y, z: pos.z, midair });
     if (t.kind === 'gen' && !this.isPowered(t.group)) this.emit({ type: 'power', on: false, group: t.group });
   }
 
@@ -439,14 +544,16 @@ export class Combat {
   // ---------------------------------------------------------------- update
   update(dt) {
     this.time += dt;
+    const [wx, wz] = this.wind;
     for (const a of this.actors) {
       a.lo.cool -= dt;
+      if ((wx || wz) && !a.dead && !a.p.grounded) { a.p.vel.x += wx * dt * 0.35; a.p.vel.z += wz * dt * 0.35; }
       if (a.dead) {
         a.deadT -= dt;
         if (a.deadT <= 0 && !a.waiting) {
           a.waiting = true;
           this.emit({ type: 'respawnReady', actor: a });
-          if (a.human) this.emit({ type: 'respawn' });
+          this.emitTo(a, { type: 'respawn' });
         }
         continue;
       }
@@ -458,11 +565,14 @@ export class Combat {
         a.p.energy -= 4 * dt;
         if (a.p.energy <= 0) {
           a.p.energy = 0; a.lo.shieldOn = false;
-          if (a.human) this.emit({ type: 'shield', on: false });
+          this.emitTo(a, { type: 'shield', on: false });
         }
       }
     }
-    if (this.human && !this.human.dead) this.updateStations(this.human);
+    for (const a of this.actors) if ((a.human || a.remote) && !a.dead) this.updateStations(a);
+    for (const a of this.actors) a.lo.abilityCool = Math.max(0, (a.lo.abilityCool || 0) - dt);
+    this.updateHooks(dt);
+    this.updateCrates(dt);
 
     this.updateDefenses(dt);
     this.updateWells(dt);
@@ -485,7 +595,7 @@ export class Combat {
       a.health = a.maxHealth;
       a.lo.refill();
       a.p.energy = a.p.energyMax;
-      this.emit({ type: 'station', fixed: on.fixed });
+      this.emitTo(a, { type: 'station', fixed: on.fixed });
     }
     a.onStation = on;
   }
@@ -532,7 +642,7 @@ export class Combat {
   }
 
   nearestVisibleEnemy(team, x, y, z, range) {
-    let best = null, bd = range;
+    let best = null, bd = range * this.visMul;   // fog and snow shorten everyone's eyes
     for (const a of this.actors) {
       if (a.dead || a.team === team) continue;
       const d = Math.hypot(a.p.pos.x - x, a.p.pos.y + 0.9 - y, a.p.pos.z - z);
@@ -579,7 +689,7 @@ export class Combat {
       const on = t.alive && t.enabled && this.isPowered(t.group);
       // Re-acquire a target a few times a second.
       t.scan = (t.scan || 0) - dt;
-      if (on && t.scan <= 0) { t.scan = 0.3; t.tgt = this.nearestVisibleEnemy(t.team, hx, hy, hz, 180); }
+      if (on && t.scan <= 0) { t.scan = 0.3; t.tgt = this.nearestVisibleEnemy(t.team, hx, hy, hz, t.small ? 110 : 180); }
       if (!on) t.tgt = null;
       const tgt = t.tgt && !t.tgt.dead ? t.tgt : null;
       if (tgt) {
@@ -597,9 +707,10 @@ export class Combat {
       const dist = Math.hypot(tgt.p.pos.x - hx, tgt.p.pos.y - hy, tgt.p.pos.z - hz);
       const def = ENEMY_WEAPONS.plasma;
       const a = this.aimAt(hx, hy, hz, def, tgt, 1.5 + dist * 0.03);
-      this.spawn(def, t.team, null, hx + a.x * 1.8, hy + a.y * 1.8, hz + a.z * 1.8, a.x * def.speed, a.y * def.speed, a.z * def.speed);
-      this.emit({ type: 'enemyFire', kind: 'turret', x: hx, y: hy, z: hz });
-      t.cool = 1.7 + Math.random() * 0.5;
+      const own = t.owner && !t.owner.dead ? t.owner : null;   // the engineer gets the kill
+      this.spawn(def, t.team, own, hx + a.x * 1.8, hy + a.y * 1.8, hz + a.z * 1.8, a.x * def.speed, a.y * def.speed, a.z * def.speed);
+      this.emit({ type: 'enemyFire', kind: 'turret', x: hx, y: hy, z: hz, team: t.team });
+      t.cool = t.small ? 1.1 + Math.random() * 0.4 : 1.7 + Math.random() * 0.5;
     }
   }
 
@@ -620,7 +731,9 @@ export class Combat {
             const ground = this.terrain.height(x, z);
             const y = a.p.grounded && p.y > ground + 2 ? p.y : ground; // land on roofs too
             const s = { x, y, z, t: 0, warn: STRIKE_WARN, r: OVERCAST_STRIKE.splash };
-            this.strikes.push(s);
+            s.nid = ++this.nid;
+            s.nid = ++this.nid;
+      this.strikes.push(s);
             this.emit({ type: 'strikeWarn', strike: s, x, y, z });
           }
         }
@@ -630,7 +743,7 @@ export class Combat {
     for (const s of this.strikes) {
       s.t += dt;
       if (s.t >= s.warn) {
-        this.explode(s.x, s.y + 0.5, s.z, OVERCAST_STRIKE, 'overcast', null, null);
+        this.explode(s.x, s.y + 0.5, s.z, OVERCAST_STRIKE, s.team || 'overcast', s.owner || null, null);
         this.emit({ type: 'strike', x: s.x, y: s.y, z: s.z });
         continue;
       }
@@ -641,7 +754,7 @@ export class Combat {
 
   // Gravity wells pull every actor (you too — use it to slingshot) and bend projectiles.
   makeWell(x, y, z, def, team, owner) {
-    this.wells.push({ x, y, z, t: 0, life: def.wellLife, r: def.wellR, pull: def.pull, team, owner });
+    this.wells.push({ nid: ++this.nid, x, y, z, t: 0, life: def.wellLife, r: def.wellR, pull: def.pull, team, owner });
     this.emit({ type: 'wellStart', x, y, z, r: def.wellR, life: def.wellLife });
   }
 
@@ -686,15 +799,15 @@ export class Combat {
     const th = this.terrain.sample(x, z, N);
     if (y < th + r * 0.5) return { kind: 'terrain', nx: N.x, ny: N.y, nz: N.z };
 
-    // Enemy actors.
-    for (const a of this.actors) {
+    // Enemy actors (a Skyhook only grabs the world).
+    if (!p.worldOnly) for (const a of this.actors) {
       if (a.dead || a.team === p.team || a === p.owner) continue;
       const P = a.p.pos;
       const dx = x - P.x, dy = y - (P.y + 0.9), dz = z - P.z, rr = 1.05 + rh;
       if (dx * dx + dy * dy + dz * dz < rr * rr) return { kind: 'target', target: a, nx: 0, ny: 1, nz: 0 };
     }
     // Enemy structures.
-    for (const t of this.targets) {
+    if (!p.worldOnly) for (const t of this.targets) {
       if (!t.alive || t.team === p.team) continue;
       if (!this.enabled && t.kind !== 'objective') continue;
       if (t.kind === 'drone') {
@@ -809,6 +922,12 @@ export class Combat {
 
   finishProjectile(p, x, y, z, hit, expired) {
     const def = p.def;
+    if (def.beacon) {
+      const s = { x, y: Math.max(y - 0.3, this.terrain.height(x, z)), z, t: 0, warn: STRIKE_WARN, r: OVERCAST_STRIKE.splash, team: p.team, owner: p.owner, called: true };
+      this.strikes.push(s);
+      this.emit({ type: 'strikeWarn', strike: s, x: s.x, y: s.y, z: s.z, called: true, team: p.team });
+      return;
+    }
     if (def.well) { this.makeWell(x, y + (expired ? 0 : 0.5), z, def, p.team, p.owner); return; }
     if (def.cloud) {
       if (hit && hit.kind === 'target') this.explode(x, y, z, def, p.team, p.owner, hit.target, p.mul || 1);

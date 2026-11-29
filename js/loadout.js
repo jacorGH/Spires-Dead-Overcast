@@ -53,14 +53,43 @@ export const GLAIVE_BURST = { id: 'glaive', splash: 6, dmg: 30, imp: 14, selfDmg
 // The gravity well's final burst.
 export const GRAV_BLAST = { id: 'gravblast', splash: 12, dmg: 45, imp: 30, selfDmg: 0.15 };
 
-export const PACKS = {
-  energy: { id: 'energy', name: 'Energy Pack', short: 'ENERGY', desc: 'Bigger tank, faster recharge, stronger jets. Longer boosts.' },
-  shield: { id: 'shield', name: 'Shield Pack', short: 'SHIELD', desc: 'Tap PACK to toggle. Damage drains energy instead of health.' },
-  repair: { id: 'repair', name: 'Repair Pack', short: 'REPAIR', desc: 'Slowly heals you when you have not been hit for a moment.' },
-  ammo: { id: 'ammo', name: 'Ammo Pack', short: 'AMMO', desc: 'Doubles the ammo you can carry.' },
-  station: { id: 'station', name: 'Inventory Deployable', short: 'DEPLOY', desc: 'Tap PACK on flat ground to drop a supply station anywhere.' },
+// Classes change your body and give you one ability (the PACK button).
+export const CLASSES = {
+  scout: {
+    id: 'scout', name: 'Scout', hp: 75, run: 1.15, jet: 1.15, energy: 120, regen: 1.25, kb: 1.1,
+    ability: 'skyhook', abilityName: 'SKYHOOK', cooldown: 2.5,
+    desc: 'Light and fast with the strongest jets. SKYHOOK fires a grapple up to 90 m and reels you in; tap again to let go.',
+  },
+  assault: {
+    id: 'assault', name: 'Assault', hp: 100, run: 1, jet: 1, energy: 100, regen: 1, kb: 1,
+    ability: 'shield', abilityName: 'SHIELD', cooldown: 0.4,
+    desc: 'The all-rounder. SHIELD toggles a barrier: damage drains your energy instead of your health.',
+  },
+  engineer: {
+    id: 'engineer', name: 'Engineer', hp: 100, run: 1, jet: 0.95, energy: 100, regen: 1, kb: 1,
+    ability: 'deploy', abilityName: 'DEPLOY', cooldown: 5,
+    desc: 'Builds. DEPLOY drops a Sentry Turret, then an Ammo Crate that heals and reloads your team. Deploy again to move the turret.',
+  },
+  heavy: {
+    id: 'heavy', name: 'Heavy', hp: 160, run: 0.85, jet: 0.85, energy: 140, regen: 0.9, kb: 0.6,
+    ability: 'beacon', abilityName: 'BEACON', cooldown: 25,
+    desc: 'Tough and hard to knock around, but slow. BEACON throws a marker that calls an Overcast strike onto that spot.',
+  },
 };
-export const PACK_ORDER = ['energy', 'shield', 'repair', 'ammo', 'station'];
+export const CLASS_ORDER = ['scout', 'assault', 'engineer', 'heavy'];
+
+// Passive mods (the old packs).
+export const PACKS = {
+  energy: { id: 'energy', name: 'Energy Mod', short: 'ENERGY', desc: 'Bigger tank, faster recharge, stronger jets. Longer boosts.' },
+  repair: { id: 'repair', name: 'Repair Mod', short: 'REPAIR', desc: 'Slowly heals you when you have not been hit for a moment.' },
+  ammo: { id: 'ammo', name: 'Ammo Mod', short: 'AMMO', desc: 'Doubles the ammo you can carry.' },
+};
+export const PACK_ORDER = ['energy', 'repair', 'ammo'];
+
+// Heavy's beacon: a thrown marker that calls a strike where it lands.
+export const BEACON = {
+  id: 'beacon', speed: 34, inherit: 0.5, grav: 18, radius: 0.3, life: 6, splash: 0, dmg: 0, imp: 0, beacon: true, explodeOnExpire: true,
+};
 
 const KEY = 'ridgerunner.loadout'; // old project name kept so saves carry over
 
@@ -74,9 +103,11 @@ export class Loadout {
     if (!this.weapons.length) this.weapons = ['xbow', 'glaive', 'shard'];
     this.charge = 0;
     this.charging = false;
-    this.pack = saved && 'pack' in saved
-      ? (saved.pack === null || PACKS[saved.pack] ? saved.pack : 'energy')
-      : 'energy';
+    // Old saves: the shield pack became the Assault ability, the station pack became the Engineer.
+    const oldPack = saved ? saved.pack : undefined;
+    this.cls = saved && CLASSES[saved.cls] ? saved.cls : oldPack === 'station' ? 'engineer' : 'assault';
+    this.pack = oldPack === undefined ? 'energy' : PACKS[oldPack] ? oldPack : oldPack === null ? null : 'energy';
+    this.abilityCool = 0;
     this.cur = 0;
     this.ammo = {};
     this.cool = 0;
@@ -86,7 +117,7 @@ export class Loadout {
 
   save() {
     if (!this.persist) return;
-    try { localStorage.setItem(KEY, JSON.stringify({ weapons: this.weapons, pack: this.pack })); } catch { /* ignore */ }
+    try { localStorage.setItem(KEY, JSON.stringify({ weapons: this.weapons, pack: this.pack, cls: this.cls })); } catch { /* ignore */ }
   }
 
   maxAmmo(id) { return WEAPONS[id].ammo * (this.pack === 'ammo' ? 2 : 1); }
@@ -94,11 +125,14 @@ export class Loadout {
 
   get weapon() { return WEAPONS[this.weapons[this.cur]]; }
 
-  set(weapons, pack) {
+  get klass() { return CLASSES[this.cls]; }
+
+  set(weapons, pack, cls = this.cls) {
+    this.cls = CLASSES[cls] ? cls : 'assault';
     const curId = this.weapons[this.cur];
     const ids = weapons.map((w) => LEGACY[w] || w).filter((w) => WEAPONS[w]);
     this.weapons = (ids.length ? [...new Set(ids)] : ['xbow']).slice(0, 3);
-    this.pack = pack;
+    this.pack = PACKS[pack] ? pack : null;
     this.cur = Math.max(0, this.weapons.indexOf(curId));
     this.shieldOn = false;
     this.charge = 0; this.charging = false;
@@ -119,12 +153,14 @@ export class Loadout {
     }
   }
 
-  // Apply pack stat changes to the player (energy pack = longer boosts).
+  // Class body + mod stats onto the player (the energy mod = longer boosts).
   applyTo(player) {
-    const e = this.pack === 'energy';
-    player.energyMax = e ? 160 : 100;
-    player.regenMul = e ? 1.6 : 1;
-    player.jetMul = e ? 1.12 : 1;
+    const k = this.klass, e = this.pack === 'energy';
+    player.energyMax = k.energy * (e ? 1.6 : 1);
+    player.regenMul = k.regen * (e ? 1.6 : 1);
+    player.jetMul = k.jet * (e ? 1.12 : 1);
+    player.runMul = k.run;
+    player.kbMul = k.kb;
     if (player.energy > player.energyMax) player.energy = player.energyMax;
   }
 }
