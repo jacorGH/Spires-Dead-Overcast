@@ -7,16 +7,16 @@ import { BotBrain, BOT_NAMES } from './bots.js';
 import { RushMode } from './rush.js';
 
 const ATT_KITS = [
-  { weapons: ['disc', 'chain', 'grenade'], pack: 'energy' },
-  { weapons: ['disc', 'chain', 'mortar'], pack: 'energy' },
-  { weapons: ['disc', 'grenade', 'chain'], pack: 'shield' },
+  { weapons: ['xbow', 'shard', 'glaive'], pack: 'energy' },
+  { weapons: ['xbow', 'shard', 'thunder'], pack: 'energy' },
+  { weapons: ['xbow', 'glaive', 'shard'], pack: 'shield' },
 ];
 const DEF_KITS = [
-  { weapons: ['disc', 'chain', 'grenade'], pack: 'energy' },
-  { weapons: ['disc', 'chain', 'grenade'], pack: 'shield' },
-  { weapons: ['chain', 'disc', 'grenade'], pack: 'repair' },
+  { weapons: ['xbow', 'shard', 'glaive'], pack: 'energy' },
+  { weapons: ['xbow', 'shard', 'thunder'], pack: 'shield' },
+  { weapons: ['shard', 'xbow', 'glaive'], pack: 'repair' },
 ];
-const ELITE_KIT = { weapons: ['bolt', 'disc', 'chain'], pack: 'energy' };
+const ELITE_KIT = { weapons: ['bolt', 'xbow', 'shard'], pack: 'energy' };
 
 export class RushMatch {
   constructor(world, terrain, combat, mission, humanActor) {

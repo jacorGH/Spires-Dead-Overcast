@@ -28,8 +28,10 @@ html, body {
 .outlined, #hud { text-shadow: 0 2px 0 var(--ink), 0 -1px 0 var(--ink), 1px 0 0 var(--ink), -1px 0 0 var(--ink); }
 
 #topbar {
-  position: absolute; top: calc(8px + var(--st)); left: 50%; transform: translateX(-50%);
-  display: flex; gap: 14px; align-items: baseline; font-weight: 800; letter-spacing: 0.04em;
+  /* Sits between the speedometer and the CAM/reset/pause buttons so it never overlaps them. */
+  position: absolute; top: calc(8px + var(--st)); left: calc(96px + var(--sl)); right: calc(300px + var(--sr));
+  display: flex; gap: 10px; align-items: baseline; justify-content: center; flex-wrap: wrap;
+  font-weight: 800; letter-spacing: 0.04em; white-space: nowrap;
 }
 #timer { font-size: 26px; font-variant-numeric: tabular-nums; }
 #timer.live { color: #fff; }
@@ -137,6 +139,13 @@ html, body {
   position: absolute; left: -26px; top: -110px; width: 52px; height: 22px; background: var(--red);
   clip-path: polygon(50% 0, 100% 100%, 0 100%); filter: drop-shadow(0 0 2px var(--ink));
 }
+#charge {
+  position: absolute; left: 50%; top: calc(50% + 14px); width: 54px; height: 6px; margin-left: -27px; opacity: 0;
+  border: 2px solid var(--ink); border-radius: 4px; background: rgba(16, 20, 28, 0.5); overflow: hidden;
+}
+#charge.show { opacity: 1; }
+#charge i { display: block; height: 100%; background: var(--jet); transform-origin: left; }
+#charge.full i { background: #fff; }
 #tbar {
   position: absolute; left: 50%; top: calc(50% + 30px); transform: translateX(-50%); opacity: 0; text-align: center;
   font-size: 11px; font-weight: 900; letter-spacing: 0.1em;

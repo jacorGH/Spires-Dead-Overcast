@@ -21,26 +21,51 @@ const basic = (color, extra = {}) => new THREE.MeshBasicMaterial({ color, ...ext
 // ---------------------------------------------------------------- projectiles
 function makeProjectile(id) {
   const g = new THREE.Group();
-  if (id === 'disc' || id === 'edisc') {
-    const glow = id === 'disc' ? 0x9ef0ff : 0xff5a5a;
+  if (id === 'edisc') {
     const body = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.12, 14), toonMaterial({ color: 0xdfe6ef }));
-    const core = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.2, 10), basic(glow));
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.47, 0.06, 4, 18).rotateX(Math.PI / 2), basic(glow));
+    const core = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.2, 10), basic(0xff5a5a));
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.47, 0.06, 4, 18).rotateX(Math.PI / 2), basic(0xff5a5a));
     g.add(outlined(body, 1.5), core, rim);
     g.userData.spin = true;
-  } else if (id === 'grenade') {
-    const b = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8), toonMaterial({ color: 0x3e5a35 }));
-    const band = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.05, 4, 12), basic(0x7bd96b));
-    g.add(outlined(b, 1.5), band);
+  } else if (id === 'xbow') {
+    // Wide crescent energy head + short shaft, flies point-first.
+    const head = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.09, 3, 14, Math.PI * 0.8).rotateZ(Math.PI * 0.1), basic(0xdffbff));
+    head.scale.set(1, 0.45, 1);
+    const glow = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.22, 3, 14, Math.PI * 0.8).rotateZ(Math.PI * 0.1),
+      basic(0x7fe6ff, { transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending }));
+    glow.scale.set(1, 0.45, 1);
+    // lookAt() points local +Z along the flight path, so the wide arch sits at +Z.
+    const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 1.1).translate(0, 0, -0.45), basic(0x9ef0ff));
+    const crescent = new THREE.Group();
+    crescent.add(head, glow);
+    crescent.position.set(0, -0.22, 0.35);
+    g.add(crescent, shaft);
+    g.userData.orient = true;
+  } else if (id === 'glaive') {
+    const blades = new THREE.Group();
+    for (let k = 0; k < 3; k++) {
+      const b = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.06, 0.22).translate(0.65, 0, 0), toonMaterial({ color: 0xffd27a }));
+      b.rotation.y = (k / 3) * Math.PI * 2;
+      blades.add(b);
+    }
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.16, 8), basic(0xffb347));
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.25, 0.05, 3, 20).rotateX(Math.PI / 2),
+      basic(0xffb347, { transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }));
+    g.add(blades, hub, ring);
+    g.userData.spin = true;
+    g.userData.spinFast = true;
+  } else if (id === 'thunder') {
+    const b = new THREE.Mesh(new THREE.IcosahedronGeometry(0.45, 0), toonMaterial({ color: 0x2c323d, flatShading: true }));
+    const band = new THREE.Mesh(new THREE.TorusGeometry(0.48, 0.07, 4, 12), basic(0xb8c4ff));
+    const band2 = new THREE.Mesh(new THREE.TorusGeometry(0.48, 0.07, 4, 12).rotateX(Math.PI / 2), basic(0xb8c4ff));
+    g.add(outlined(b, 1.5), band, band2);
     g.userData.tumble = true;
-  } else if (id === 'mortar') {
-    const b = new THREE.Mesh(new THREE.IcosahedronGeometry(0.5, 0), basic(0x9dff5a));
-    const halo = new THREE.Mesh(new THREE.IcosahedronGeometry(0.85, 0), basic(0x9dff5a, { transparent: true, opacity: 0.3, depthWrite: false }));
-    g.add(outlined(b, 1.5, 0x1d3a10), halo);
-    g.userData.tumble = true;
-  } else if (id === 'chain') {
-    const b = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 2.2), basic(0xffe27a));
-    g.add(b);
+  } else if (id === 'shard') {
+    const b = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), basic(0xdffff4));
+    b.scale.set(0.7, 0.7, 4.2);
+    const glow = new THREE.Mesh(new THREE.OctahedronGeometry(0.28, 0), basic(0x7fffd4, { transparent: true, opacity: 0.45, depthWrite: false, blending: THREE.AdditiveBlending }));
+    glow.scale.set(0.7, 0.7, 4);
+    g.add(b, glow);
     g.userData.orient = true;
   } else if (id === 'grav') {
     const b = new THREE.Mesh(new THREE.IcosahedronGeometry(0.55, 1), basic(0x0b0614));
@@ -124,8 +149,8 @@ export class CombatView {
     this.buildObjectives();
 
     this.C = {
-      disc: new THREE.Color(0x9ef0ff), edisc: new THREE.Color(0xff6a6a), mortar: new THREE.Color(0x9dff5a),
-      grenade: new THREE.Color(0xc8d2c0), plasma: new THREE.Color(0xffa040), chain: new THREE.Color(0xffe27a),
+      xbow: new THREE.Color(0x9ef0ff), edisc: new THREE.Color(0xff6a6a), thunder: new THREE.Color(0xb8c4ff),
+      glaive: new THREE.Color(0xffb347), plasma: new THREE.Color(0xffa040), shard: new THREE.Color(0x7fffd4),
       smoke: new THREE.Color(0x5a5f69), dust: new THREE.Color(0xd9d2bf), spark: new THREE.Color(0xfff1a8),
       grav: new THREE.Color(0xb072ff), bolt: new THREE.Color(0xbff6ff),
     };
@@ -217,44 +242,55 @@ export class CombatView {
     const mk = (geo, mat, pos, rot) => { const m = new THREE.Mesh(geo, mat); if (pos) m.position.set(...pos); if (rot) m.rotation.set(...rot); return m; };
     const add = (g, m, px = 1.5) => g.add(outlined(m, px));
 
-    // Spinfusor: a disc held in a forked launcher.
-    const disc = new THREE.Group();
-    add(disc, mk(new THREE.BoxGeometry(0.13, 0.15, 0.5), light, [0, 0, 0.05]));
-    add(disc, mk(new THREE.BoxGeometry(0.05, 0.08, 0.34), metal, [0.16, 0.0, -0.22]));
-    add(disc, mk(new THREE.BoxGeometry(0.05, 0.08, 0.34), metal, [-0.16, 0.0, -0.22]));
-    add(disc, mk(new THREE.BoxGeometry(0.08, 0.16, 0.1), dark, [0, -0.12, 0.18]));
-    const loaded = new THREE.Group();
-    loaded.position.set(0, 0.02, -0.3);
-    loaded.add(mk(new THREE.CylinderGeometry(0.15, 0.15, 0.04, 14), light), mk(new THREE.CylinderGeometry(0.07, 0.07, 0.06, 10), basic(0x9ef0ff)));
-    disc.add(loaded);
-    disc.userData.loaded = loaded;
-    this.vm.disc = disc;
+    // Arc Crossbow: stock, two angled limbs, glowing crescent bolt that draws back with charge.
+    const xbow = new THREE.Group();
+    add(xbow, mk(new THREE.BoxGeometry(0.1, 0.12, 0.62), light, [0, 0, 0.02]));
+    add(xbow, mk(new THREE.BoxGeometry(0.07, 0.16, 0.12), dark, [0, -0.13, 0.2]));
+    for (const sx of [-1, 1]) add(xbow, mk(new THREE.BoxGeometry(0.34, 0.04, 0.05), metal, [sx * 0.17, 0.02, -0.24], [0, sx * 0.45, 0]));
+    const xbolt = new THREE.Group();
+    const xhead = mk(new THREE.TorusGeometry(0.13, 0.022, 3, 10, Math.PI * 0.8).rotateZ(Math.PI * 0.1), basic(0xdffbff));
+    xhead.position.set(0, -0.04, -0.27);
+    xbolt.add(xhead, mk(new THREE.BoxGeometry(0.02, 0.02, 0.36), basic(0x9ef0ff), [0, 0, -0.08]));
+    xbolt.position.y = 0.08;
+    const string = mk(new THREE.BoxGeometry(0.42, 0.012, 0.012), basic(0x9ef0ff), [0, 0.08, -0.1]);
+    xbow.add(xbolt, string);
+    xbow.userData = { bolt: xbolt, string, head: xhead };
+    this.vm.xbow = xbow;
 
-    const gren = new THREE.Group();
-    add(gren, mk(new THREE.CylinderGeometry(0.07, 0.08, 0.55, 10).rotateX(Math.PI / 2), metal, [0, 0.02, -0.12]));
-    add(gren, mk(new THREE.CylinderGeometry(0.12, 0.12, 0.16, 8).rotateZ(Math.PI / 2), dark, [0, -0.04, 0.1]));
-    add(gren, mk(new THREE.BoxGeometry(0.06, 0.14, 0.08), light, [0, -0.13, 0.2]));
-    gren.add(mk(new THREE.TorusGeometry(0.075, 0.015, 4, 12), basic(0x7bd96b), [0, 0.02, -0.39]));
-    this.vm.grenade = gren;
-
-    const mort = new THREE.Group();
-    add(mort, mk(new THREE.CylinderGeometry(0.12, 0.14, 0.7, 10).rotateX(Math.PI / 2), dark, [0, 0.02, -0.1]));
-    add(mort, mk(new THREE.BoxGeometry(0.2, 0.2, 0.22), metal, [0, -0.02, 0.24]));
-    mort.add(mk(new THREE.TorusGeometry(0.13, 0.02, 4, 12), basic(0x9dff5a), [0, 0.02, -0.45]));
-    this.vm.mortar = mort;
-
-    const chain = new THREE.Group();
-    const barrels = new THREE.Group();
-    barrels.position.set(0, 0.02, -0.2);
-    for (let i = 0; i < 3; i++) {
-      const a = (i / 3) * Math.PI * 2;
-      barrels.add(mk(new THREE.CylinderGeometry(0.025, 0.025, 0.55, 6).rotateX(Math.PI / 2), metal, [Math.cos(a) * 0.05, Math.sin(a) * 0.05, 0]));
+    // Spiral Glaive: a three-blade spinner on a launcher arm.
+    const glaive = new THREE.Group();
+    add(glaive, mk(new THREE.BoxGeometry(0.11, 0.13, 0.4), metal, [0, -0.02, 0.08]));
+    const spinner = new THREE.Group();
+    spinner.position.set(0, 0.05, -0.2);
+    for (let k = 0; k < 3; k++) {
+      const b = mk(new THREE.BoxGeometry(0.28, 0.02, 0.06).translate(0.12, 0, 0), toonMaterial({ color: 0xffd27a }));
+      b.rotation.y = (k / 3) * Math.PI * 2;
+      spinner.add(b);
     }
-    chain.add(barrels);
-    add(chain, mk(new THREE.BoxGeometry(0.16, 0.16, 0.28), light, [0, -0.01, 0.16]));
-    add(chain, mk(new THREE.BoxGeometry(0.08, 0.06, 0.12), basic(0xffe27a), [0, 0.11, 0.12]), 1);
-    chain.userData.barrels = barrels;
-    this.vm.chain = chain;
+    spinner.add(mk(new THREE.CylinderGeometry(0.05, 0.05, 0.05, 8), basic(0xffb347)));
+    glaive.add(spinner);
+    glaive.userData.spinner = spinner;
+    this.vm.glaive = glaive;
+
+    // Thunderhead: wide-mouth launcher with a tiny storm swirling in the barrel.
+    const thunder = new THREE.Group();
+    add(thunder, mk(new THREE.CylinderGeometry(0.15, 0.1, 0.5, 10).rotateX(Math.PI / 2), dark, [0, 0.02, -0.1]));
+    add(thunder, mk(new THREE.BoxGeometry(0.16, 0.16, 0.2), metal, [0, -0.02, 0.22]));
+    thunder.add(mk(new THREE.TorusGeometry(0.15, 0.02, 4, 12), basic(0xb8c4ff), [0, 0.02, -0.36]));
+    const storm = mk(new THREE.IcosahedronGeometry(0.08, 0), basic(0x5a6270), [0, 0.02, -0.33]);
+    thunder.add(storm);
+    thunder.userData.storm = storm;
+    this.vm.thunder = thunder;
+
+    // Shard Repeater: compact body with a crystal magazine.
+    const shard = new THREE.Group();
+    add(shard, mk(new THREE.BoxGeometry(0.13, 0.13, 0.42), light, [0, 0, 0.04]));
+    add(shard, mk(new THREE.BoxGeometry(0.05, 0.05, 0.22), metal, [0, 0.01, -0.26]));
+    const crystal = mk(new THREE.OctahedronGeometry(0.07, 0), basic(0x7fffd4), [0, 0.12, 0.02]);
+    crystal.scale.set(1, 1.6, 1);
+    shard.add(crystal);
+    shard.userData.crystal = crystal;
+    this.vm.shard = shard;
 
     // Lightning Rifle: long rail with glowing coils.
     const bolt = new THREE.Group();
@@ -292,8 +328,8 @@ export class CombatView {
   }
 
   kick(weapon) {
-    this.recoil = weapon === 'chain' ? 0.035 : weapon === 'mortar' ? 0.16 : 0.1;
-    if (weapon === 'chain') this.spin += 0.9;
+    this.recoil = weapon === 'shard' ? 0.03 : weapon === 'thunder' ? 0.16 : weapon === 'xbow' ? 0.12 : 0.1;
+    if (weapon === 'glaive') this.spin += 2.5;
   }
 
   updateViewmodel(dt, player, lo, show) {
@@ -311,9 +347,17 @@ export class CombatView {
     const sway = Math.sin(this.vmBob * 0.5) * 0.008;
     this.vmRoot.position.set(0.28 + sway, -0.26 + bob - this.swap * 0.3 - (player.vel.y > 0 ? 0 : Math.min(0.04, -player.vel.y * 0.001)), -0.55 + this.recoil);
     this.vmRoot.rotation.set(this.recoil * 1.6, 0, 0);
-    if (this.vm.disc.userData.loaded) this.vm.disc.userData.loaded.visible = lo.cool <= 0.15 && (lo.ammo.disc || 0) > 0;
-    this.vm.disc.userData.loaded.rotation.y += dt * 9;
-    this.vm.chain.userData.barrels.rotation.z += this.spin * dt * 40;
+    // Crossbow: bolt slides back as you draw; head glows brighter at full charge.
+    const xb = this.vm.xbow.userData;
+    const draw = id === 'xbow' && lo.charging ? Math.min(1, lo.charge / 0.75) : 0;
+    xb.bolt.visible = lo.cool <= 0.1 && (lo.ammo.xbow || 0) > 0;
+    xb.bolt.position.z = draw * 0.12;
+    xb.string.position.z = -0.1 + draw * 0.12;
+    xb.head.material.color.setHex(draw >= 1 ? (Math.sin(performance.now() * 0.03) > 0 ? 0xffffff : 0x7fe6ff) : 0xdffbff);
+    this.vm.glaive.userData.spinner.rotation.y += dt * (6 + this.spin * 10);
+    this.vm.glaive.userData.spinner.visible = lo.cool <= 0.2 && (lo.ammo.glaive || 0) > 0;
+    this.vm.thunder.userData.storm.rotation.set(performance.now() * 0.004, performance.now() * 0.006, 0);
+    this.vm.shard.userData.crystal.rotation.y += dt * 4;
     const charged = player.energy >= 24;
     this.vm.bolt.userData.coils.forEach((c, i) => {
       c.material.color.setHex(charged ? (Math.sin(this.vmBob * 3 + i + performance.now() * 0.02) > 0 ? 0xffffff : 0x9ef0ff) : 0x3a4250);
@@ -380,7 +424,7 @@ export class CombatView {
 
   drawBolt(e) {
     const parts = [];
-    const tint = e.team === 'red' ? 0xffb0b0 : 0x7fe6ff;
+    const tint = e.storm ? 0xc8d0ff : e.team === 'red' ? 0xffb0b0 : 0x7fe6ff;
     for (const [ax, ay, az, bx, by, bz] of e.segs) {
       const len = Math.hypot(bx - ax, by - ay, bz - az);
       const n = Math.max(2, Math.min(9, Math.ceil(len / 6)));
@@ -525,7 +569,7 @@ export class CombatView {
   // ---------- events -> FX ----------
   boom(x, y, z, r, weapon) {
     const e = this.explosions[this.expI++ % this.explosions.length];
-    const tint = weapon === 'overcast' ? 0xff3b30 : weapon === 'mortar' ? 0x9dff5a : weapon === 'plasma' ? 0xff7a2a : weapon === 'edisc' ? 0xff5a5a : weapon === 'grav' || weapon === 'gravblast' ? 0xb072ff : null;
+    const tint = weapon === 'overcast' ? 0xff3b30 : weapon === 'thunder' ? 0xb8c4ff : weapon === 'glaive' ? 0xffb347 : weapon === 'xbow' ? 0x7fe6ff : weapon === 'plasma' ? 0xff7a2a : weapon === 'edisc' ? 0xff5a5a : weapon === 'grav' || weapon === 'gravblast' ? 0xb072ff : null;
     e.start(x, y, z, r, tint);
     const n = Math.min(26, 6 + Math.floor(r * 1.6));
     const { dust, jet } = this.fx;
@@ -540,20 +584,58 @@ export class CombatView {
     }
   }
 
-  spark(x, y, z) {
+  spark(x, y, z, color) {
+    const col = this.C[color] || this.C.spark;
     for (let i = 0; i < 4; i++) {
-      this.fx.jet.spawn(x, y, z, (Math.random() - 0.5) * 10, Math.random() * 7, (Math.random() - 0.5) * 10, 0.2, 0.25, 0.05, this.C.chain, 1, 20, 0);
+      this.fx.jet.spawn(x, y, z, (Math.random() - 0.5) * 10, Math.random() * 7, (Math.random() - 0.5) * 10, 0.2, 0.25, 0.05, col, 1, 20, 0);
+    }
+  }
+
+  // ---------- Thunderhead clouds ----------
+  addCloud(c) {
+    if (!this.cloudMeshes) this.cloudMeshes = new Map();
+    const g = new THREE.Group();
+    g.position.set(c.x, c.y, c.z);
+    const mat = toonMaterial({ color: 0x4a515e, flatShading: true, emissive: 0x000000 });
+    for (let k = 0; k < 6; k++) {
+      const b = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 0), mat);
+      const a = (k / 6) * Math.PI * 2;
+      b.position.set(Math.cos(a) * 3.2 * Math.random(), Math.random() * 1.2, Math.sin(a) * 3.2 * Math.random());
+      b.scale.set(3 + Math.random() * 2, 1.6 + Math.random(), 3 + Math.random() * 2);
+      g.add(outlined(b, 1.5, 0x10141c));
+    }
+    g.scale.setScalar(0.2);
+    g.userData = { mat, t: 0, c };
+    this.scene.add(g);
+    this.cloudMeshes.set(c, g);
+  }
+
+  updateClouds(dt) {
+    if (!this.cloudMeshes) return;
+    const live = new Set(this.combat.clouds);
+    for (const [c, g] of this.cloudMeshes) {
+      const u = g.userData;
+      u.t += dt;
+      if (!live.has(c)) {
+        g.scale.multiplyScalar(Math.max(0, 1 - dt * 4));
+        if (g.scale.x < 0.05) { this.scene.remove(g); this.cloudMeshes.delete(c); }
+        continue;
+      }
+      g.scale.setScalar(Math.min(1, 0.2 + u.t * 3));
+      u.mat.emissive.setHex(c.next > c.def.cloudInterval - 0.06 ? 0x8a96c8 : 0x000000); // flash with each bolt
+      g.rotation.y += dt * 0.6;
     }
   }
 
   handle(e) {
     switch (e.type) {
       case 'explode': if (e.r > 0) this.boom(e.x, e.y, e.z, e.r, e.weapon); else this.spark(e.x, e.y, e.z); break;
-      case 'spark': this.spark(e.x, e.y, e.z); break;
+      case 'spark': this.spark(e.x, e.y, e.z, e.color); break;
+      case 'cloudStart': this.addCloud(e.cloud); break;
       case 'bolt': this.drawBolt(e); break;
       case 'strike': this.strikeImpact(e.x, e.y, e.z); break;
-      case 'actorDeath': if (!e.actor.human) this.boom(e.x, e.y, e.z, 6, e.actor.team === 'red' ? 'edisc' : 'disc'); break;
-      case 'objDestroyed': this.boom(e.obj.x, e.obj.y + 2, e.obj.z, e.obj.type === 'fortress' ? 22 : 15, 'mortar'); break;
+      case 'actorDeath': if (!e.actor.human) this.boom(e.x, e.y, e.z, 6, e.actor.team === 'red' ? 'edisc' : 'xbow'); break;
+      case 'objDestroyed': this.boom(e.obj.x, e.obj.y + 2, e.obj.z, e.obj.type === 'fortress' ? 22 : 15, 'overcast'); break;
       case 'fire':
         if (!e.human) {
           for (let i = 0; i < 3; i++) this.fx.jet.spawn(e.x, e.y, e.z, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4, 0.08, 0.35, 0.05, this.C.spark, 1, 0, 0);
@@ -591,15 +673,14 @@ export class CombatView {
         this.projMeshes.set(p, m);
       }
       m.position.set(p.x, p.y, p.z);
-      if (m.userData.spin) m.rotation.y += dt * 25;
+      if (m.userData.spin) m.rotation.y += dt * (m.userData.spinFast ? 40 : 25);
       if (m.userData.tumble) { m.rotation.x += dt * 8; m.rotation.z += dt * 5; }
       if (m.userData.orient) m.lookAt(p.x + p.vx, p.y + p.vy, p.z + p.vz);
       if (m.userData.pulse) m.scale.setScalar(1 + Math.sin(t * 30) * 0.12);
       // Trails.
       const col = this.C[p.def.id];
-      if (p.def.id !== 'chain' && col) {
-        this.fx.jet.spawn(p.x, p.y, p.z, 0, 0, 0, p.def.id === 'grenade' ? 0.35 : 0.28, p.def.id === 'mortar' ? 0.7 : 0.4, 0.05,
-          p.def.id === 'grenade' ? this.C.smoke : col, 0.8, 0, 0);
+      if (p.def.id !== 'shard' && col) {
+        this.fx.jet.spawn(p.x, p.y, p.z, 0, 0, 0, p.def.id === 'glaive' ? 0.2 : 0.28, p.def.id === 'thunder' ? 0.6 : p.def.id === 'xbow' ? 0.55 : 0.4, 0.05, col, 0.8, 0, 0);
       }
     }
     for (const [p, m] of this.projMeshes) {
@@ -646,6 +727,7 @@ export class CombatView {
     this.updateBolts(dt);
     this.updateWells(dt, t);
     this.updateStrikes(dt, t);
+    this.updateClouds(dt);
     for (const [a, m] of this.actorModels) {
       m.group.visible = !a.dead;
       if (!a.dead) m.update(a.p, t);

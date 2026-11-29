@@ -26,8 +26,13 @@ A Tribes: Aerial Assault–style ski-and-jetpack game for iPhone, and the first 
 The core loop: with **SKI** on, point downhill. Gravity pulls you along the slope with almost no friction, and you leave the ground at the top of each rise. Light the jets when you're already fast so the thrust adds to your speed instead of fighting gravity from a standstill. The run timer starts when you leave your roof and stops when you touch your own flag stand while carrying the red flag. Your best run is saved, and its **ghost** races you on later runs.
 
 ## Combat & gear (v0.2)
-- **Weapons** (carry 3): **Spinfusor** (fast disc, big knockback), **Grenade Launcher** (bouncy, short fuse), **Mortar** (slow arc, huge splash), **Chaingun** (hold to spray, no splash).
-- **Splash knocks you around**, your own blasts included. Jump, then fire the disc at your feet for a **disc jump**. Each projectile carries 40% of your speed, so lead your shots while skiing.
+- **Weapons** (carry 3, all original to Spires):
+  - **Arc Crossbow:** hold to draw, release to fire. A full draw is fast and hard-hitting, and the wide crescent tip forgives near misses.
+  - **Spiral Glaive:** a blade that corkscrews in to the point you aim at, cutting everyone it passes, then bursts.
+  - **Thunderhead:** a lobbed canister that turns into a small storm cloud and calls down 7 lightning strikes.
+  - **Shard Repeater:** rapid crystal shards that ricochet once and hit 25% harder after the bounce.
+  - **Lightning Rifle** and **Gravity Cannon** (see below).
+- **Splash knocks you around**, your own blasts included. Jump, then shoot a charged bolt at your feet for a **bolt jump**. Most projectiles carry 40% of your speed, so lead your shots while skiing.
 - **Packs:** **Energy** (bigger tank, faster recharge, stronger jets; the JET bar visibly grows), **Shield** (tap PACK; damage drains energy instead of health), **Repair** (heals after a few seconds without taking hits), **Ammo** (double ammo), **Inventory Deployable** (tap PACK on flat ground to drop a supply station anywhere).
 - **Supply stations:** two on your roof, one by the ramp, plus any you deploy. Step on one to fully heal, reload and refill energy. Tap **GEAR** to swap weapons and packs.
 - **Red base defenses:** 3 turrets powered by 2 generators. Destroy both generators to switch the turrets off. Generators come back after 60 s and turrets after 40 s. **4 sentry drones** patrol the midfield and the red base and shoot discs at you. A direct non-chaingun hit on a drone scores a **MIDAIR!**
@@ -49,7 +54,7 @@ Bad Company 2's Rush mode on a Tribes map. Open the menu and choose a mission, o
 
 ## New weapons
 - **Lightning Rifle:** an instant beam that arcs to up to 2 more enemies within 15 m. It uses **24 jet energy per shot** instead of ammo, and does **+50% damage while you're airborne**. Firing costs you flight time.
-- **Gravity Cannon:** fires a black hole that pulls in everyone within 18 m for about a second, bends projectiles flying past, then bursts outward. It pulls you too, so fire it ahead of you to slingshot, or into a crowd on an objective to drag them off and blow them up.
+- **Gravity Cannon:** the black hole opens **right where you aim**, up to 160 m away (or on whatever it hits first). It pulls in everyone within 18 m for about a second, bends projectiles flying past, then bursts outward. It pulls you too, so aim it ahead of you to slingshot, or into a crowd on an objective to drag them off and blow them up.
 
 ## Tuning the feel
 Everything that shapes the movement is in **`js/config.js`**:

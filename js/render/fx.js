@@ -14,8 +14,10 @@ const PVERT = /* glsl */`
   #include <common>
   #include <fog_pars_vertex>
   void main() {
-    vColor = aColor; vAlpha = aAlpha;
+    vColor = aColor;
     vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+    // Fade puffs that end up right in front of the lens (they'd fill the screen).
+    vAlpha = aAlpha * smoothstep(1.2, 3.5, -mvPosition.z);
     gl_PointSize = aSize * uScale / max(-mvPosition.z, 0.1);
     gl_Position = projectionMatrix * mvPosition;
     #include <fog_vertex>

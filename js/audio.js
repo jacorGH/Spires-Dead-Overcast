@@ -92,10 +92,14 @@ export class Sound {
   sfx(name, amount = 0) {
     if (!this.ctx) return;
     switch (name) {
-      case 'fire_disc': this.tone(190, 0.18, 'sine', 0.3, 0, -110); this.noise(0.18, 'bandpass', 2400, 900, 0.18); break;
-      case 'fire_grenade': this.tone(320, 0.12, 'square', 0.1, 0, -160); this.noise(0.1, 'lowpass', 1500, 400, 0.15); break;
-      case 'fire_mortar': this.tone(95, 0.35, 'sine', 0.45, 0, -45); this.noise(0.3, 'lowpass', 700, 120, 0.3); break;
-      case 'fire_chain': this.noise(0.05, 'highpass', 3000, 2000, 0.12); this.tone(140, 0.04, 'square', 0.05); break;
+      case 'fire_xbow': this.tone(720, 0.16, 'triangle', 0.22, 0, -480); this.noise(0.12, 'bandpass', 3200, 1200, 0.16); this.tone(160, 0.12, 'sine', 0.2, 0, -60); break;
+      case 'fire_glaive': this.noise(0.5, 'bandpass', 600, 2400, 0.22); this.tone(300, 0.4, 'triangle', 0.08, 0, 500); break;
+      case 'fire_thunder': this.tone(90, 0.3, 'sine', 0.45, 0, -40); this.noise(0.35, 'lowpass', 900, 150, 0.25); break;
+      case 'fire_shard': this.tone(2400, 0.05, 'square', 0.05, 0, -900); this.noise(0.04, 'highpass', 5000, 3000, 0.08); break;
+      case 'fire_bolt': this.noise(0.25, 'highpass', 6000, 1500, 0.3); this.tone(80, 0.2, 'sawtooth', 0.12, 0, -30); break;
+      case 'fire_grav': this.tone(120, 0.5, 'sine', 0.35, 0, -80); this.tone(240, 0.4, 'triangle', 0.08, 0, -200); break;
+      case 'zap': this.noise(0.18, 'highpass', 4000, 1200, 0.18 * amount + 0.02); break;
+      case 'chargeFull': this.tone(1320, 0.08, 'triangle', 0.1); this.tone(1760, 0.1, 'triangle', 0.08, 0.06); break;
       case 'enemy_fire': this.tone(620, 0.22, 'sawtooth', 0.05 * amount, 0, -380); break;
       case 'hit': this.tone(1500, 0.05, 'square', 0.07); break;
       case 'kill': this.tone(880, 0.09, 'square', 0.08); this.tone(1320, 0.14, 'square', 0.08, 0.08); break;

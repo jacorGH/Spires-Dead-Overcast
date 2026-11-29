@@ -51,6 +51,13 @@ export class Hud {
     const el = this.dangerEl || (this.dangerEl = document.getElementById('danger'));
     if (el) el.classList.toggle('show', on);
   }
+  charge(f) {
+    const el = this.chargeEl || (this.chargeEl = document.getElementById('charge'));
+    if (!el) return;
+    if (f < 0) { el.className = ''; return; }
+    el.className = f >= 1 ? 'show full' : 'show';
+    el.firstElementChild.style.transform = `scaleX(${Math.min(1, f)})`;
+  }
   toast(text, secs = 1.4) {
     this.el.toast.textContent = text;
     this.el.toast.className = 'show';
@@ -174,7 +181,10 @@ export class Hud {
     e.healthBox.classList.toggle('low', hf < 0.3);
     const w = lo.weapon;
     e.weapon.textContent = w.name.toUpperCase();
-    if (w.energyCost) {
+    if (w.charge && lo.charging) {
+      e.ammo.textContent = `${lo.ammo[w.id] ?? 0}`;
+      e.ammo.classList.remove('empty');
+    } else if (w.energyCost) {
       e.ammo.textContent = `⚡${w.energyCost}`;
       e.ammo.classList.toggle('empty', player.energy < w.energyCost);
     } else {

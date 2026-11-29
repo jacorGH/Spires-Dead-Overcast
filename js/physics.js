@@ -43,7 +43,7 @@ export class Player {
     this.jetting = false;
   }
 
-  // Explosion knockback (disc jumps!). Unsticks you from the ground.
+  // Explosion knockback (bolt jumps!). Unsticks you from the ground.
   applyImpulse(x, y, z) {
     this.vel.x += x; this.vel.y += y; this.vel.z += z;
     if (y > 1) { this.grounded = false; this.noStick = 0.2; }

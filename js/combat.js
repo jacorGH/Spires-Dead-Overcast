@@ -7,7 +7,7 @@
 // update() for FX/HUD; "human-centric" events (hurt, death, hit, kill) are
 // only emitted for things that involve the human.
 
-import { GRAV_BLAST } from './loadout.js';
+import { GRAV_BLAST, GLAIVE_BURST } from './loadout.js';
 
 export const ENEMY_WEAPONS = {
   plasma: { id: 'plasma', color: 0xff9a3c, speed: 72, inherit: 0, grav: 0, radius: 0.45, life: 3.5, splash: 5, dmg: 15, imp: 11, explodeOnExpire: false },
@@ -27,6 +27,7 @@ export class Combat {
     this.enabled = true;          // defenses on/off (Free Ski)
     this.proj = [];
     this.wells = [];
+    this.clouds = [];
     this.strikes = [];
     this.overcast = false;        // campaign turns this on
     this.strikeT = 8;
@@ -105,7 +106,8 @@ export class Combat {
   }
 
   // ---------------------------------------------------------------- firing
-  tryFire(a, origin, dir) {
+  // opts: { charge: 0..1 (crossbow draw), aimDist: metres to what you're aiming at }
+  tryFire(a, origin, dir, opts = {}) {
     if (a.dead || a.lo.cool > 0) return false;
     const lo = a.lo, w = lo.weapon;
     if (w.energyCost) {
@@ -133,10 +135,113 @@ export class Combat {
       const l = Math.hypot(dx, dy, dz); dx /= l; dy /= l; dz /= l;
     }
     const v = a.p.vel;
-    this.spawn(w, a.team, a, origin.x, origin.y, origin.z,
-      dx * w.speed + v.x * w.inherit, dy * w.speed + v.y * w.inherit, dz * w.speed + v.z * w.inherit);
-    this.emit({ type: 'fire', weapon: w.id, human: a.human, x: origin.x, y: origin.y, z: origin.z });
+    let mul = 1, speed = w.speed;
+    if (w.charge) {
+      const c = Math.min(1, Math.max(0, opts.charge ?? 1));
+      mul = w.chargeMin + (1 - w.chargeMin) * c;
+      speed = w.speed * (0.55 + 0.45 * mul);
+    }
+    const p = this.spawn(w, a.team, a, origin.x, origin.y, origin.z,
+      dx * speed + v.x * w.inherit, dy * speed + v.y * w.inherit, dz * speed + v.z * w.inherit);
+    p.mul = mul;
+    p.dist = 0;
+    if (w.stopRange) {
+      const want = opts.aimDist ?? w.stopRange[1];
+      p.stopAt = Math.min(w.stopRange[1], Math.max(w.stopRange[0], want));
+    }
+    if (w.spiral) this.setupSpiral(p, origin, { x: dx, y: dy, z: dz });
+    this.emit({ type: 'fire', weapon: w.id, human: a.human, x: origin.x, y: origin.y, z: origin.z, charge: mul });
     return true;
+  }
+
+  // Spiral Glaive path: corkscrews out from the muzzle and tightens onto the aim point.
+  setupSpiral(p, o, d) {
+    const w = p.def;
+    p.O = { x: o.x, y: o.y, z: o.z };
+    p.C = { x: o.x + d.x * p.stopAt, y: o.y + d.y * p.stopAt, z: o.z + d.z * p.stopAt };
+    // Basis perpendicular to the throw direction.
+    let ux = -d.z, uy = 0, uz = d.x;
+    let ul = Math.hypot(ux, uy, uz);
+    if (ul < 1e-3) { ux = 1; uy = 0; uz = 0; ul = 1; }
+    ux /= ul; uz /= ul;
+    const wx = d.y * uz - d.z * uy, wy = d.z * ux - d.x * uz, wz = d.x * uy - d.y * ux;
+    p.U = { x: ux, y: uy, z: uz };
+    p.W = { x: wx, y: wy, z: wz };
+    p.phase = Math.random() * Math.PI * 2;
+    p.R = Math.min(w.spiralR, 2 + p.stopAt * 0.12);
+    p.hits = new Set();
+  }
+
+  spiralAt(p, s) {
+    const w = p.def;
+    const r = p.R * Math.pow(Math.sin(Math.PI * Math.min(s, 1)), 0.8);
+    const th = p.phase + Math.PI * 2 * w.loops * s;
+    // Flattened like a boomerang's arc: wide side-to-side, shallow up-and-down.
+    const c = Math.cos(th) * r, sn = Math.sin(th) * r * 0.3;
+    const x = p.O.x + (p.C.x - p.O.x) * s + p.U.x * c + p.W.x * sn;
+    const z = p.O.z + (p.C.z - p.O.z) * s + p.U.z * c + p.W.z * sn;
+    let y = p.O.y + (p.C.y - p.O.y) * s + p.U.y * c + p.W.y * sn;
+    const floor = this.terrain.height(x, z) + 0.8;   // skims over the ground instead of digging in
+    if (y < floor) y = floor;
+    return { x, y, z };
+  }
+
+  // Returns true when the glaive is finished.
+  stepSpiral(p, dt) {
+    const w = p.def;
+    const s = Math.min(1, p.t / w.flight);
+    const q = this.spiralAt(p, s);
+    const len = Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z);
+    const n = Math.max(1, Math.ceil(len / 0.8));
+    const px = p.x, py = p.y, pz = p.z;
+    for (let i = 1; i <= n; i++) {
+      const k = i / n;
+      const x = px + (q.x - px) * k, y = py + (q.y - py) * k, z = pz + (q.z - pz) * k;
+      const hit = this.collide(p, x, y, z);
+      if (!hit) continue;
+      if (hit.kind === 'target') {
+        if (!p.hits.has(hit.target)) {
+          p.hits.add(hit.target);
+          this.applyDirect(hit.target, w.dmg, p.owner, w, x, y, z);
+          this.emit({ type: 'spark', x, y, z, color: 'glaive' });
+        }
+        continue; // cuts straight through people
+      }
+      if (hit.kind === 'solid' && p.t > 0.08) { this.explode(x, y + 0.3, z, GLAIVE_BURST, p.team, p.owner, null); return true; }
+    }
+    if (dt > 0) { p.vx = (q.x - px) / dt; p.vy = (q.y - py) / dt; p.vz = (q.z - pz) / dt; }
+    p.x = q.x; p.y = q.y; p.z = q.z;
+    if (s >= 1) { this.explode(q.x, q.y, q.z, GLAIVE_BURST, p.team, p.owner, null); return true; }
+    return false;
+  }
+
+  // Thunderhead: a small cloud that rains lightning around where the canister landed.
+  makeCloud(x, y, z, def, team, owner) {
+    const c = { x, y: y + def.cloudH, z, gy: y, t: 0, next: 0.2, left: def.cloudBolts, def, team, owner };
+    this.clouds.push(c);
+    this.emit({ type: 'cloudStart', cloud: c });
+  }
+
+  updateClouds(dt) {
+    const keep = [];
+    for (const c of this.clouds) {
+      c.t += dt;
+      c.next -= dt;
+      if (c.left > 0 && c.next <= 0) {
+        const first = c.left === c.def.cloudBolts;
+        const a = Math.random() * Math.PI * 2, r = first ? 0 : Math.sqrt(Math.random()) * c.def.cloudR;
+        const px = c.x + Math.cos(a) * r, pz = c.z + Math.sin(a) * r;
+        const ground = this.terrain.height(px, pz);
+        const py = r < 5 && c.gy > ground + 1.5 ? c.gy : ground; // land on the roof it hit
+        this.emit({ type: 'bolt', segs: [[px + (Math.random() - 0.5) * 3, c.y, pz + (Math.random() - 0.5) * 3, px, py, pz]], team: c.team, human: false, storm: true });
+        this.explode(px, py + 0.4, pz, c.def, c.team, c.owner, null);
+        c.left--;
+        c.next = c.def.cloudInterval;
+      }
+      if (c.left <= 0 && c.next < -0.6) { this.emit({ type: 'cloudEnd', cloud: c }); continue; }
+      keep.push(c);
+    }
+    this.clouds = keep;
   }
 
   spawn(def, team, owner, x, y, z, vx, vy, vz) {
@@ -262,7 +367,7 @@ export class Combat {
 
   killActor(a, attacker, def, direct) {
     const p = a.p;
-    const midair = !!(direct && def && def.id !== 'chain' && !p.grounded && p.airTime > 0.3);
+    const midair = !!(direct && def && !def.auto && !p.grounded && p.airTime > 0.3);
     a.health = 0;
     a.dead = true;
     a.deadT = a.human ? 3 : 5;
@@ -291,15 +396,17 @@ export class Combat {
     t.alive = false;
     t.hp = 0;
     t.respawn = t.respawnTime ?? Infinity;
-    const midair = t.kind === 'drone' && direct && weapon !== 'chain';
+    const midair = t.kind === 'drone' && direct && weapon !== 'shard';
     if (attacker) { attacker.kills++; if (midair) attacker.midairs++; }
     this.emit({ type: 'targetDestroyed', target: t, attacker, x: pos.x, y: pos.y, z: pos.z });
     if (attacker && attacker.human) this.emit({ type: 'kill', kind: t.kind, x: pos.x, y: pos.y, z: pos.z, midair });
     if (t.kind === 'gen' && !this.isPowered(t.group)) this.emit({ type: 'power', on: false, group: t.group });
   }
 
-  explode(x, y, z, def, team, owner, direct) {
+  // mul scales damage (charged crossbow, ricochet bonus); knockback scales more gently.
+  explode(x, y, z, def, team, owner, direct, mul = 1) {
     const R = def.splash;
+    const dmgMul = mul, impMul = 0.5 + 0.5 * Math.min(mul, 1.5);
     this.emit({ type: 'explode', x, y, z, r: R, weapon: def.id, team });
     for (const a of this.actors) {
       if (a.dead) continue;
@@ -311,21 +418,21 @@ export class Combat {
       if (!isDirect && !(R > 0 && d < R)) continue;
       const f = isDirect ? 1 : 1 - d / R;
       if (d < 1e-3) { dx = 0; dy = 1; dz = 0; d = 1; }
-      const k = (def.imp * f) / d;
-      const mul = owner && owner.p ? 1 : 0.8;
-      a.p.applyImpulse(dx * k * mul, (dy * k + def.imp * f * 0.25) * mul, dz * k * mul);
-      const dmg = def.dmg * f * (self ? (def.selfDmg ?? 0.3) : 1);
+      const k = (def.imp * impMul * f) / d;
+      const om = owner && owner.p ? 1 : 0.8;
+      a.p.applyImpulse(dx * k * om, (dy * k + def.imp * impMul * f * 0.25) * om, dz * k * om);
+      const dmg = def.dmg * dmgMul * f * (self ? (def.selfDmg ?? 0.3) : 1);
       this.hurt(a, dmg, x, y, z, owner && owner.p ? owner : null, def, isDirect);
     }
     if (!this.enabled && !(this.objectives.length)) return;
     for (const t of this.targets) {
       if (!t.alive || t.team === team) continue;
       if (!this.enabled && t.kind !== 'objective') continue;
-      if (direct === t) { this.damageTarget(t, def.dmg * (t.kind === 'drone' && def.id !== 'chain' ? 1.4 : 1), true, def.id, owner); continue; }
+      if (direct === t) { this.damageTarget(t, def.dmg * dmgMul * (t.kind === 'drone' && !def.auto ? 1.4 : 1), true, def.id, owner); continue; }
       if (R <= 0) continue;
       const p = this.centerOf(t);
       const d = Math.max(0, Math.hypot(p.x - x, p.y - y, p.z - z) - PAD[t.kind]);
-      if (d < R) this.damageTarget(t, def.dmg * (1 - d / R), false, def.id, owner);
+      if (d < R) this.damageTarget(t, def.dmg * dmgMul * (1 - d / R), false, def.id, owner);
     }
   }
 
@@ -359,6 +466,7 @@ export class Combat {
 
     this.updateDefenses(dt);
     this.updateWells(dt);
+    this.updateClouds(dt);
     this.updateStrikes(dt);
     this.updateProjectiles(dt);
     const out = this.ev;
@@ -573,6 +681,7 @@ export class Combat {
   // Returns null or { kind: 'terrain'|'solid'|'target', nx, ny, nz, target }
   collide(p, x, y, z) {
     const r = p.def.radius;
+    const rh = p.def.hitRadius ?? r;   // wide tips hit people more easily than walls
     const N = { x: 0, y: 1, z: 0 };
     const th = this.terrain.sample(x, z, N);
     if (y < th + r * 0.5) return { kind: 'terrain', nx: N.x, ny: N.y, nz: N.z };
@@ -581,7 +690,7 @@ export class Combat {
     for (const a of this.actors) {
       if (a.dead || a.team === p.team || a === p.owner) continue;
       const P = a.p.pos;
-      const dx = x - P.x, dy = y - (P.y + 0.9), dz = z - P.z, rr = 1.05 + r;
+      const dx = x - P.x, dy = y - (P.y + 0.9), dz = z - P.z, rr = 1.05 + rh;
       if (dx * dx + dy * dy + dz * dz < rr * rr) return { kind: 'target', target: a, nx: 0, ny: 1, nz: 0 };
     }
     // Enemy structures.
@@ -589,16 +698,16 @@ export class Combat {
       if (!t.alive || t.team === p.team) continue;
       if (!this.enabled && t.kind !== 'objective') continue;
       if (t.kind === 'drone') {
-        const dx = x - t.x, dy = y - t.y, dz = z - t.z, rr = 1.6 + r;
+        const dx = x - t.x, dy = y - t.y, dz = z - t.z, rr = 1.6 + rh;
         if (dx * dx + dy * dy + dz * dz < rr * rr) return { kind: 'target', target: t, nx: 0, ny: 1, nz: 0 };
       } else if (t.kind === 'turret') {
-        const dx = x - t.x, dy = y - (t.y + 1.4), dz = z - t.z, rr = 1.5 + r;
+        const dx = x - t.x, dy = y - (t.y + 1.4), dz = z - t.z, rr = 1.5 + rh;
         if (dx * dx + dy * dy + dz * dz < rr * rr) return { kind: 'target', target: t, nx: 0, ny: 1, nz: 0 };
       } else {
         const dx = x - t.x, dy = y - t.y, dz = z - t.z;
         const cy = Math.cos(t.yaw || 0), sy = Math.sin(t.yaw || 0);
         const lx = cy * dx - sy * dz, lz = sy * dx + cy * dz;
-        if (Math.abs(lx) < t.he[0] + r && Math.abs(dy) < t.he[1] + r && Math.abs(lz) < t.he[2] + r) {
+        if (Math.abs(lx) < t.he[0] + rh && Math.abs(dy) < t.he[1] + rh && Math.abs(lz) < t.he[2] + rh) {
           return { kind: 'target', target: t, nx: 0, ny: 1, nz: 0 };
         }
       }
@@ -630,7 +739,7 @@ export class Combat {
       const d2 = dx * dx + dy * dy + dz * dz;
       if (d2 < rr * rr) { const d = Math.sqrt(d2) || 1; return { kind: 'solid', nx: dx / d, ny: dy / d, nz: dz / d }; }
     }
-    for (const t of this.world.trees) {
+    if (!p.def.spiral) for (const t of this.world.trees) {
       if (y > t.top || y < t.y - 1) continue;
       const dx = x - t.x, dz = z - t.z;
       const rr = t.r + 0.6 + r;
@@ -645,9 +754,12 @@ export class Combat {
     for (const p of this.proj) {
       const def = p.def;
       p.t += dt;
+      if (def.spiral) {
+        if (!this.stepSpiral(p, dt)) keep.push(p);
+        continue;
+      }
       if (p.t >= def.life) {
-        if (def.well) this.makeWell(p.x, p.y, p.z, def, p.team, p.owner);
-        else if (def.explodeOnExpire) this.explode(p.x, p.y, p.z, def, p.team, p.owner, null);
+        this.finishProjectile(p, p.x, p.y, p.z, null, true);
         continue;
       }
       const sp = Math.hypot(p.vx, p.vy, p.vz);
@@ -657,6 +769,11 @@ export class Combat {
       for (let i = 0; i < n && !dead; i++) {
         p.vy -= def.grav * h;
         const nx = p.x + p.vx * h, ny = p.y + p.vy * h, nz = p.z + p.vz * h;
+        p.dist = (p.dist || 0) + Math.hypot(p.vx, p.vy, p.vz) * h;
+        if (p.stopAt && p.dist >= p.stopAt) {     // gravity cannon: open where you aimed
+          this.finishProjectile(p, nx, ny, nz, null, true);
+          dead = true; break;
+        }
         const hit = this.collide(p, nx, ny, nz);
         if (!hit) { p.x = nx; p.y = ny; p.z = nz; continue; }
         if (hit.kind !== 'target' && def.bounce) {
@@ -669,15 +786,40 @@ export class Combat {
           }
           continue;
         }
+        if (hit.kind !== 'target' && def.ricochet && (p.bounces || 0) < def.ricochet) {
+          // Shard ricochet: bank shots hit harder.
+          const vn = p.vx * hit.nx + p.vy * hit.ny + p.vz * hit.nz;
+          p.vx = (p.vx - 2 * vn * hit.nx) * 0.9;
+          p.vy = (p.vy - 2 * vn * hit.ny) * 0.9;
+          p.vz = (p.vz - 2 * vn * hit.nz) * 0.9;
+          p.bounces = (p.bounces || 0) + 1;
+          p.mul = (p.mul || 1) * 1.25;
+          this.emit({ type: 'spark', x: p.x, y: p.y, z: p.z, color: 'shard', ricochet: true });
+          continue;
+        }
         if (def.arm && p.t < def.arm && hit.kind !== 'target') { p.x = nx; p.y = ny; p.z = nz; continue; }
         const bx = p.x + (hit.nx || 0) * 0.3, by = p.y + (hit.ny || 0) * 0.3, bz = p.z + (hit.nz || 0) * 0.3;
-        if (def.well) this.makeWell(bx, by + 0.5, bz, def, p.team, p.owner);
-        else if (def.splash > 0 || hit.kind === 'target') this.explode(bx, by, bz, def, p.team, p.owner, hit.target || null);
-        else this.emit({ type: 'spark', x: bx, y: by, z: bz });
+        this.finishProjectile(p, bx, by, bz, hit, false);
         dead = true;
       }
       if (!dead) keep.push(p);
     }
     this.proj = keep;
+  }
+
+  finishProjectile(p, x, y, z, hit, expired) {
+    const def = p.def;
+    if (def.well) { this.makeWell(x, y + (expired ? 0 : 0.5), z, def, p.team, p.owner); return; }
+    if (def.cloud) {
+      if (hit && hit.kind === 'target') this.explode(x, y, z, def, p.team, p.owner, hit.target, p.mul || 1);
+      this.makeCloud(x, y, z, def, p.team, p.owner);
+      return;
+    }
+    if (expired) {
+      if (def.explodeOnExpire) this.explode(x, y, z, def, p.team, p.owner, null, p.mul || 1);
+      return;
+    }
+    if (def.splash > 0 || (hit && hit.kind === 'target')) this.explode(x, y, z, def, p.team, p.owner, hit ? hit.target || null : null, p.mul || 1);
+    else this.emit({ type: 'spark', x, y, z });
   }
 }

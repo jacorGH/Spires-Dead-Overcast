@@ -24,6 +24,7 @@ export class BotBrain {
     this.wantYaw = actor.p.yaw;
     this.wantPitch = 0;
     this.fireWant = false;
+    this.fireOpts = {};
     this.aimDir = { x: 0, y: 0, z: -1 };
     this.strafe = Math.random() < 0.5 ? 1 : -1;
     this.strafeT = 0;
@@ -55,7 +56,7 @@ export class BotBrain {
     // Fire once our facing is close to the aim.
     if (this.fireWant && Math.abs(dy) < 0.12 && a.lo.cool <= 0) {
       const o = { x: p.pos.x, y: p.pos.y + 1.5, z: p.pos.z };
-      this.c.tryFire(a, o, this.aimDir);
+      this.c.tryFire(a, o, this.aimDir, this.fireOpts);
     }
     const out = { ...this.inp };
     this.inp.jump = false;
@@ -150,22 +151,33 @@ export class BotBrain {
       const d = Math.hypot(tp.x - px, tp.y - py, tp.z - pz);
       // Pick a weapon for the range.
       const lo = a.lo;
-      let want = 'disc';
-      if (d < 24 || (!this.target.p.grounded && d < 50)) want = 'chain';
-      else if (tp.y < py - 8 && d < 60) want = 'grenade';
-      if (!lo.weapons.includes(want) || (lo.ammo[want] ?? 0) <= 0) want = lo.weapons.find((w) => (lo.ammo[w] ?? 0) > 0) || lo.weapons[0];
+      const tgrounded = this.target.p.grounded;
+      let want = 'xbow';
+      if (d < 24 || (!tgrounded && d < 50)) want = 'shard';
+      else if (tgrounded && d > 15 && d < 80 && (this.target.id + a.id) % 2 === 0) want = 'glaive';
+      else if (tp.y < py - 8 && d < 110) want = 'thunder';
+      const has = (w) => lo.weapons.includes(w) && (WEAPONS[w].energyCost ? p.energy >= WEAPONS[w].energyCost : (lo.ammo[w] ?? 0) > 0);
+      if (!has(want)) want = lo.weapons.find(has) || lo.weapons[0];
       const idx = lo.weapons.indexOf(want);
       if (idx !== lo.cur) lo.select(idx);
-      const def = WEAPONS[want];
+      let def = WEAPONS[want];
       const err = (1.2 + d * 0.05) / this.skill;
       const o = { x: px, y: py + 1.5, z: pz };
-      const dir = def.hitscan
+      // Bots draw the crossbow harder the better they are.
+      const charge = 0.45 + this.skill * 0.55;
+      if (def.charge) {
+        const m = def.chargeMin + (1 - def.chargeMin) * charge;
+        def = { ...def, speed: def.speed * (0.55 + 0.45 * m) };
+      }
+      const straight = def.hitscan || def.spiral || def.well;
+      const dir = straight
         ? norm(tp.x - o.x + (Math.random() - 0.5) * err, tp.y + 0.9 - o.y + (Math.random() - 0.5) * err, tp.z - o.z + (Math.random() - 0.5) * err)
         : c.aimAt(o.x, o.y, o.z, def, this.target, err, p.vel);
       this.aimDir = dir;
+      this.fireOpts = { charge, aimDist: d };
       this.wantYaw = Math.atan2(-dir.x, -dir.z);
       this.wantPitch = Math.asin(Math.max(-1, Math.min(1, dir.y)));
-      this.fireWant = d < (def.hitscan ? 200 : def.speed * (def.grav ? 1.6 : 2.6));
+      this.fireWant = d < (def.botRange || 150);
     } else if (mx !== 0 || mz !== 0) {
       this.wantYaw = Math.atan2(-mx, -mz);
       this.wantPitch = 0;

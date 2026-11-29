@@ -1,43 +1,54 @@
 // Weapons, packs and the player's current loadout.
 
 export const WEAPONS = {
-  disc: {
-    id: 'disc', name: 'Spinfusor', short: 'DISC', color: 0x9ef0ff,
-    speed: 70, inherit: 0.4, grav: 0, radius: 0.35, life: 4,
-    splash: 7.5, dmg: 50, imp: 15, selfDmg: 0.3,
-    refire: 1.0, ammo: 15, explodeOnExpire: false,
+  // Hold to draw, release to fire. The wide crescent tip is forgiving on a phone.
+  xbow: {
+    id: 'xbow', name: 'Arc Crossbow', short: 'XBOW', color: 0x9ef0ff,
+    speed: 100, inherit: 0.4, grav: 4, radius: 0.25, hitRadius: 1.15, life: 3,
+    splash: 6.5, dmg: 58, imp: 17, selfDmg: 0.3,
+    charge: 0.75, chargeMin: 0.42, refire: 0.35, ammo: 20, explodeOnExpire: false, botRange: 170,
   },
-  grenade: {
-    id: 'grenade', name: 'Grenade Launcher', short: 'GREN', color: 0x7bd96b,
-    speed: 42, inherit: 0.4, grav: 20, radius: 0.22, life: 1.6,
-    splash: 8, dmg: 42, imp: 12, selfDmg: 0.3, bounce: 0.45,
-    refire: 0.6, ammo: 20, explodeOnExpire: true,
+  // Corkscrews out and back in to the point you aimed at, cutting anything on the way.
+  glaive: {
+    id: 'glaive', name: 'Spiral Glaive', short: 'GLAIVE', color: 0xffb347,
+    spiral: true, flight: 1.0, spiralR: 7, loops: 2, stopRange: [12, 110],
+    radius: 0.4, hitRadius: 1.3, life: 1.05, speed: 90, inherit: 0, grav: 0,
+    dmg: 30, splash: 0, imp: 5, refire: 0.9, ammo: 16, botRange: 90,
   },
-  mortar: {
-    id: 'mortar', name: 'Mortar', short: 'MORT', color: 0x9dff5a,
-    speed: 50, inherit: 0.4, grav: 18, radius: 0.45, life: 9,
-    splash: 15, dmg: 95, imp: 22, selfDmg: 0.35, arm: 0.12,
-    refire: 1.6, ammo: 8, explodeOnExpire: true,
+  // Lobbed canister that blooms into a tiny storm cloud and rains lightning.
+  thunder: {
+    id: 'thunder', name: 'Thunderhead', short: 'THNDR', color: 0xb8c4ff,
+    speed: 46, inherit: 0.4, grav: 18, radius: 0.45, life: 8, arm: 0.12, explodeOnExpire: true,
+    cloud: true, cloudH: 14, cloudR: 9, cloudBolts: 7, cloudInterval: 0.28,
+    splash: 4.5, dmg: 24, imp: 9, selfDmg: 0.3, refire: 1.7, ammo: 8, botRange: 120,
   },
-  chain: {
-    id: 'chain', name: 'Chaingun', short: 'CHAIN', color: 0xffe27a,
-    speed: 330, inherit: 1, grav: 0, radius: 0.12, life: 1.1,
-    splash: 0, dmg: 6, imp: 1.2, selfDmg: 0, spread: 0.022,
-    refire: 0.085, ammo: 240, explodeOnExpire: false, auto: true,
+  // Crystal shards that ricochet once — and hit 25% harder after the bounce.
+  shard: {
+    id: 'shard', name: 'Shard Repeater', short: 'SHARD', color: 0x7fffd4,
+    speed: 170, inherit: 0.6, grav: 0, radius: 0.12, hitRadius: 0.5, life: 1.2,
+    splash: 0, dmg: 9, imp: 1.5, selfDmg: 0, spread: 0.018, ricochet: 1,
+    refire: 0.11, ammo: 180, explodeOnExpire: false, auto: true, botRange: 70,
   },
   bolt: {
     id: 'bolt', name: 'Lightning Rifle', short: 'BOLT', color: 0x9ef0ff,
     hitscan: true, range: 230, dmg: 34, chains: 2, chainRange: 15, chainMul: 0.55,
-    energyCost: 24, refire: 0.85, ammo: Infinity, splash: 0, imp: 4,
+    energyCost: 24, refire: 0.85, ammo: Infinity, splash: 0, imp: 4, botRange: 200,
   },
+  // Now flies far and opens the black hole right where you aimed.
   grav: {
     id: 'grav', name: 'Gravity Cannon', short: 'GRAV', color: 0xb072ff,
-    speed: 40, inherit: 0.4, grav: 0, radius: 0.55, life: 1.3,
+    speed: 72, inherit: 0.4, grav: 0, radius: 0.55, life: 2.4, stopRange: [8, 160],
     splash: 0, dmg: 0, imp: 0, refire: 1.9, ammo: 6, explodeOnExpire: true,
-    well: true, wellR: 18, wellLife: 1.15, pull: 62,
+    well: true, wellR: 18, wellLife: 1.15, pull: 62, botRange: 120,
   },
 };
-export const WEAPON_ORDER = ['disc', 'grenade', 'mortar', 'chain', 'bolt', 'grav'];
+export const WEAPON_ORDER = ['xbow', 'glaive', 'thunder', 'shard', 'bolt', 'grav'];
+
+// Older saves used the Tribes-style weapon ids.
+const LEGACY = { disc: 'xbow', grenade: 'glaive', mortar: 'thunder', chain: 'shard' };
+
+// Burst at the end of a glaive's spiral, and each lightning strike from a Thunderhead cloud.
+export const GLAIVE_BURST = { id: 'glaive', splash: 6, dmg: 30, imp: 14, selfDmg: 0.3 };
 
 // The gravity well's final burst.
 export const GRAV_BLAST = { id: 'gravblast', splash: 12, dmg: 45, imp: 30, selfDmg: 0.15 };
@@ -58,8 +69,11 @@ export class Loadout {
     let saved = preset;
     this.persist = !preset;
     if (!preset) { try { saved = JSON.parse(localStorage.getItem(KEY)); } catch { /* ignore */ } }
-    this.weapons = (saved && Array.isArray(saved.weapons) && saved.weapons.filter((w) => WEAPONS[w]).slice(0, 3)) || ['disc', 'grenade', 'chain'];
-    if (!this.weapons.length) this.weapons = ['disc'];
+    const ids = saved && Array.isArray(saved.weapons) ? saved.weapons.map((w) => LEGACY[w] || w).filter((w) => WEAPONS[w]) : [];
+    this.weapons = [...new Set(ids)].slice(0, 3);
+    if (!this.weapons.length) this.weapons = ['xbow', 'glaive', 'shard'];
+    this.charge = 0;
+    this.charging = false;
     this.pack = saved && 'pack' in saved
       ? (saved.pack === null || PACKS[saved.pack] ? saved.pack : 'energy')
       : 'energy';
@@ -82,10 +96,12 @@ export class Loadout {
 
   set(weapons, pack) {
     const curId = this.weapons[this.cur];
-    this.weapons = weapons.slice(0, 3);
+    const ids = weapons.map((w) => LEGACY[w] || w).filter((w) => WEAPONS[w]);
+    this.weapons = (ids.length ? [...new Set(ids)] : ['xbow']).slice(0, 3);
     this.pack = pack;
     this.cur = Math.max(0, this.weapons.indexOf(curId));
     this.shieldOn = false;
+    this.charge = 0; this.charging = false;
     this.refill();
     this.save();
   }
@@ -94,9 +110,13 @@ export class Loadout {
     const n = this.weapons.length;
     this.cur = (this.cur + dir + n) % n;
     this.cool = Math.max(this.cool, 0.25);
+    this.charge = 0; this.charging = false;
   }
   select(i) {
-    if (i >= 0 && i < this.weapons.length && i !== this.cur) { this.cur = i; this.cool = Math.max(this.cool, 0.25); }
+    if (i >= 0 && i < this.weapons.length && i !== this.cur) {
+      this.cur = i; this.cool = Math.max(this.cool, 0.25);
+      this.charge = 0; this.charging = false;
+    }
   }
 
   // Apply pack stat changes to the player (energy pack = longer boosts).

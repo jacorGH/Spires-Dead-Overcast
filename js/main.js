@@ -314,7 +314,7 @@ function updateCamera(dt) {
 
 // ---------------------------------------------------------------- shooting
 const _aim = new THREE.Vector3(), _org = new THREE.Vector3(), _dir = new THREE.Vector3();
-function fireWeapon() {
+function fireWeapon(charge = 1) {
   const cp = Math.cos(player.pitch);
   const fx = -Math.sin(player.yaw) * cp, fy = Math.sin(player.pitch), fz = -Math.cos(player.yaw) * cp;
   const rx = Math.cos(player.yaw), rz = -Math.sin(player.yaw);
@@ -324,18 +324,27 @@ function fireWeapon() {
   for (let d = 4; d < 400; d += 4) {
     if (c.y + fy * d < terrain.height(c.x + fx * d, c.z + fz * d)) { dist = d; break; }
   }
+  // An enemy sitting on the crosshair is a closer aim point (glaive / gravity cannon use it).
+  for (const a of combat.actors) {
+    if (a.dead || a.team === me.team) continue;
+    const ex = a.p.pos.x - c.x, ey = a.p.pos.y + 0.9 - c.y, ez = a.p.pos.z - c.z;
+    const along = ex * fx + ey * fy + ez * fz;
+    if (along < 3 || along > dist) continue;
+    const off = Math.hypot(ex - fx * along, ey - fy * along, ez - fz * along);
+    if (off < 2.5 + along * 0.02) dist = along;
+  }
   _aim.set(c.x + fx * dist, c.y + fy * dist, c.z + fz * dist);
   if (!thirdPerson) _org.set(c.x + rx * 0.22 + fx * 0.5, c.y - 0.16 + fy * 0.5, c.z + rz * 0.22 + fz * 0.5);
   else _org.set(player.pos.x + rx * 0.35 + fx * 0.6, player.pos.y + 1.5 + fy * 0.6, player.pos.z + rz * 0.35 + fz * 0.6);
   _dir.subVectors(_aim, _org).normalize();
   const id = lo.weapon.id;
-  if (combat.tryFire(me, _org, _dir)) {
+  if (combat.tryFire(me, _org, _dir, { charge, aimDist: _aim.distanceTo(_org) })) {
     view.kick(id);
     const col = view.C[id];
     for (let i = 0; i < 4; i++) {
       jetFx.spawn(_org.x + _dir.x * 0.3, _org.y + _dir.y * 0.3, _org.z + _dir.z * 0.3,
         _dir.x * 6 + (Math.random() - 0.5) * 3, _dir.y * 6 + (Math.random() - 0.5) * 3, _dir.z * 6 + (Math.random() - 0.5) * 3,
-        0.08, id === 'chain' ? 0.12 : 0.25, 0.05, col, 1, 0, 0);
+        0.08, id === 'shard' ? 0.12 : 0.25, 0.05, col, 1, 0, 0);
     }
   }
 }
@@ -374,6 +383,8 @@ function handleCombatEvent(e) {
       }
       break;
     case 'immune': hud.toast('NOT ACTIVE YET — HIT THE CURRENT SECTOR', 1); break;
+    case 'bolt': if (e.storm) { const d = distTo({ x: e.segs[0][3], y: e.segs[0][4], z: e.segs[0][5] }); if (d < 160) sound.sfx('zap', 1 - d / 160); } break;
+    case 'cloudStart': { const d = distTo(e.cloud); if (d < 200) sound.sfx('thunder', 0.5 * (1 - d / 200)); break; }
     case 'strikeWarn': {
       const d = distTo(e);
       if (d < 120) sound.sfx('strikeWarn', 1 - d / 120);
@@ -523,9 +534,12 @@ function spawnFx(dt) {
     const n = Math.ceil(dt * 120);
     for (let i = 0; i < n; i++) {
       const s = (i % 2 ? -0.16 : 0.16);
-      const x = p.x + bx + Math.cos(player.yaw) * s, z = p.z + bz - Math.sin(player.yaw) * s;
+      // Spawn a frame "behind" so the puff (which inherits 60% of your speed) can't
+      // drift ahead of the first-person camera at high speed.
+      const lag = 0.6 * dt + 0.02;
+      const x = p.x + bx + Math.cos(player.yaw) * s - v.x * lag, z = p.z + bz - Math.sin(player.yaw) * s - v.z * lag;
       jetFx.spawn(
-        x, p.y + 0.7, z,
+        x, p.y + 0.7 - Math.max(0, v.y) * lag, z,
         v.x * 0.6 + (Math.random() - 0.5) * 2, v.y * 0.6 - 12 - Math.random() * 6, v.z * 0.6 + (Math.random() - 0.5) * 2,
         0.35 + Math.random() * 0.2, 0.35, 1.1, Math.random() < 0.7 ? C_JET : C_JET2, 0.9, 0, 2.5,
       );
@@ -599,7 +613,25 @@ function frame(now) {
 
     if (!combat.dead) {
       player.update(dt, inp, world, terrain);
-      if (inp.fire) fireWeapon();
+      const w = lo.weapon;
+      if (w.charge) {
+        // Crossbow: hold to draw, release to loose.
+        const ready = lo.cool <= 0 && (lo.ammo[w.id] || 0) > 0;
+        if (inp.fire && ready) {
+          lo.charging = true;
+          lo.charge = Math.min(w.charge, lo.charge + dt);
+          if (lo.charge >= w.charge && !lo.fullTick) { lo.fullTick = true; sound.sfx('chargeFull'); }
+        } else if (lo.charging && !inp.fire) {
+          fireWeapon(lo.charge / w.charge);
+          lo.charging = false; lo.charge = 0; lo.fullTick = false;
+        } else if (inp.fire && !ready && (lo.ammo[w.id] || 0) <= 0) {
+          fireWeapon(0); // triggers the empty click
+        }
+        hud.charge(lo.charging ? lo.charge / w.charge : -1);
+      } else {
+        hud.charge(-1);
+        if (inp.fire) fireWeapon();
+      }
     } else {
       player.events.land = 0; player.events.jump = false;
     }
