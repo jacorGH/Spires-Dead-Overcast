@@ -18,6 +18,8 @@ export const STORM = {
   sun: false,
 };
 export const SUN_DIR = new THREE.Vector3(0.55, 0.72, 0.42).normalize();
+// A big pale moon hanging over the far end of the map (after the key art).
+export const MOON_DIR = new THREE.Vector3(-0.32, 0.36, -0.88).normalize();
 
 export function buildSky(pal = PALETTE) {
   const mat = new THREE.ShaderMaterial({
@@ -27,6 +29,7 @@ export function buildSky(pal = PALETTE) {
       uBottom: { value: pal.ground.clone() },
       uSun: { value: SUN_DIR },
       uSunOn: { value: pal.sun ? 1 : 0 },
+      uMoon: { value: MOON_DIR },
       uFlash: { value: 0 },
     },
     vertexShader: /* glsl */`
@@ -39,6 +42,7 @@ export function buildSky(pal = PALETTE) {
     fragmentShader: /* glsl */`
       uniform vec3 uTop, uHorizon, uBottom, uSun;
       uniform float uSunOn, uFlash;
+      uniform vec3 uMoon;
       varying vec3 vDir;
       void main() {
         vec3 d = normalize(vDir);
@@ -49,6 +53,22 @@ export function buildSky(pal = PALETTE) {
         col = mix(col, vec3(1.0, 0.98, 0.9), step(0.9965, s) * uSunOn);        // hard sun disc
         col = mix(col, col * 1.12 + 0.04, step(0.985, s) * (1.0 - step(0.9965, s)) * uSunOn); // toon halo ring
         col += vec3(0.75, 0.8, 0.95) * uFlash * smoothstep(-0.1, 0.6, h);  // lightning in the cloud
+        // Moon: hard-edged toon disc with a shaded crescent and a few crater blotches.
+        vec3 md = normalize(uMoon);
+        float mdot = dot(d, md);
+        if (uSunOn > 0.5 && mdot > 0.975) {
+          vec3 rgt = normalize(cross(md, vec3(0.0, 1.0, 0.0)));
+          vec3 upv = cross(rgt, md);
+          vec2 uv = vec2(dot(d, rgt), dot(d, upv)) / sqrt(1.0 - 0.975 * 0.975);
+          float r = min(length(uv), 1.0);
+          vec3 nrm = normalize(vec3(uv, sqrt(max(0.0, 1.0 - r * r))));
+          vec3 mc = vec3(0.80, 0.86, 0.96);
+          mc *= mix(0.72, 1.0, step(0.2, dot(nrm, normalize(vec3(0.55, 0.45, 0.7)))));
+          float cr = sin(uv.x * 9.0 + 1.3) * sin(uv.y * 7.0 + 0.4) + 0.6 * sin(uv.x * 17.0 - uv.y * 13.0);
+          mc *= cr > 0.85 ? 0.86 : 1.0;
+          col = mix(col, mc, 0.9);
+          col = mix(col, col * 0.75, step(0.93, r));   // inked rim
+        }
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>
       }`,

@@ -5,7 +5,8 @@
 import * as THREE from 'three';
 import { toonMaterial, outlineMaterial } from './toon.js';
 
-export function buildTerrainMesh(terrain) {
+// snowLine: height (m) above which flat ground turns to snow.
+export function buildTerrainMesh(terrain, { snowLine = 140 } = {}) {
   const { n, seg, cell, half, h } = terrain;
   const pos = new Float32Array(n * n * 3);
   for (let j = 0; j < n; j++) {
@@ -33,6 +34,7 @@ export function buildTerrainMesh(terrain) {
 
   const mat = toonMaterial({ color: 0xffffff });
   mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uSnow = { value: snowLine };
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWNrm;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -42,6 +44,7 @@ export function buildTerrainMesh(terrain) {
       .replace('#include <common>', `#include <common>
         varying vec3 vWPos;
         varying vec3 vWNrm;
+        uniform float uSnow;
         vec3 srgb(vec3 c) { return pow(c, vec3(2.2)); }
         vec3 terrainColor() {
           float h = vWPos.y;
@@ -53,7 +56,8 @@ export function buildTerrainMesh(terrain) {
           if (h < 6.0 + n * 5.0) c = srgb(vec3(0.74, 0.69, 0.45));
           if (up < 0.80 + n * 0.03) c = srgb(vec3(0.55, 0.50, 0.45));
           if (up < 0.66) c = srgb(vec3(0.42, 0.39, 0.37));
-          if (h > 140.0 + n * 20.0 && up > 0.58) c = srgb(vec3(0.94, 0.96, 0.99));
+          if (h > uSnow + n * 20.0 && up > 0.58) c = srgb(vec3(0.94, 0.96, 0.99));
+          else if (h > uSnow - 14.0 + n * 20.0 && up > 0.8) c = mix(c, srgb(vec3(0.86, 0.9, 0.95)), 0.6); // patchy snow fringe
           // contour lines every 12 m, fading with distance
           float ch = h / 12.0;
           float line = 1.0 - min(abs(fract(ch - 0.5) - 0.5) / max(fwidth(ch), 1e-4), 1.0);

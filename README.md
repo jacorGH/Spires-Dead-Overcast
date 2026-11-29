@@ -91,6 +91,7 @@ js/render/combatView.js  projectiles, toon explosions, defenses, stations, first
 ```
 
 ## Look
+- **Key art:** the app icon, favicon and loading screen use Jacob's drafted key art (`icons/`; `icon-1024.png` is the size the App Store needs). The game's look borrows from the rest of the concept sheet: armored jet troopers in team red or blue with white trim and twin-thruster packs, jet boots on ski plates, red chevron flags, hanging team banners, snowy highlands under a big pale moon.
 - Three-band toon shading with hard steps and hard-edged shadow maps (`BasicShadowMap`).
 - Constant-width "shell" outlines drawn with the inverted hull method. The vertices are pushed out in screen space, so the lines stay the same width at any distance. The outlines fade out far away.
 - The terrain is coloured in the shader: meadow, a dry valley floor, rock on steep faces and snow on the peaks. Faint contour lines every 12 m help you read the slopes at speed.

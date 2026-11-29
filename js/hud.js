@@ -6,7 +6,8 @@ import { PACKS } from './loadout.js';
 const $ = (id) => document.getElementById(id);
 
 export class Hud {
-  constructor(terrain, world) {
+  constructor(terrain, world, opts = {}) {
+    this.snowLine = opts.snowLine ?? 140;
     this.el = {
       speed: $('speed'), energy: $('energy-fill'), energyBox: $('energy'),
       timer: $('timer'), best: $('best'), score: $('score'),
@@ -101,7 +102,7 @@ export class Hud {
         const h = T.sample(x, z, nrm);
         const sh = Math.max(0, nrm.x * 0.5 + nrm.y * 0.75 + nrm.z * 0.3);
         let c;
-        if (h > 140 && nrm.y > 0.58) c = [230, 236, 242];
+        if (h > (this.snowLine ?? 140) && nrm.y > 0.58) c = [230, 236, 242];
         else if (nrm.y < 0.7) c = [118, 110, 102];
         else if (h < 6) c = [184, 172, 118];
         else c = [104, 146, 76];

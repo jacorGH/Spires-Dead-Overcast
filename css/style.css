@@ -455,8 +455,11 @@ body.rush #feed { top: calc(40px + var(--st)); }
 
 #rotate { display: flex; } }
 
-#loading b { font-size: 34px; letter-spacing: 0.25em; }
+#loading .load-card { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+#loading img { width: min(42vh, 260px); aspect-ratio: 1; border-radius: 22%; border: 4px solid var(--ink); box-shadow: 0 8px 0 #05070a; margin-bottom: 8px; }
+#loading b { font-size: 30px; letter-spacing: 0.25em; }
 #loading small { color: #e5484d; letter-spacing: 0.35em; font-weight: 900; }
+#loading span { opacity: 0.7; font-size: 12px; margin-top: 6px; }
 #loading {
   position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center;
   background: #10141c; color: var(--paper); font-weight: 800; letter-spacing: 0.08em; padding: 20px; text-align: center;

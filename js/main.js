@@ -94,7 +94,9 @@ scene.add(clouds);
 const enemySpire = STORMY ? buildEnemySpire(40, -1250) : null;
 if (enemySpire) scene.add(enemySpire);
 let flash = 0;   // lightning / strike flash
-scene.add(buildTerrainMesh(terrain));
+// Flag Run: snowy highlands like the key art. Campaign: snow only up high.
+const SNOW_LINE = STORMY ? 120 : 58;
+scene.add(buildTerrainMesh(terrain, { snowLine: SNOW_LINE }));
 scene.add(buildStructures(world));
 scene.add(buildRocks(world.rocks));
 scene.add(buildTrees(world.trees));
@@ -126,7 +128,7 @@ scene.add(streaks.lines);
 const player = new Player();
 const game = new FlagRun(world);
 const input = new Input(canvas);
-const hud = new Hud(terrain, world);
+const hud = new Hud(terrain, world, { snowLine: SNOW_LINE });
 const sound = new Sound();
 const lo = new Loadout();
 const combat = new Combat(world, terrain);
@@ -559,7 +561,7 @@ function spawnFx(dt) {
     const n = Math.min(4, Math.ceil(sp / 18));
     for (let i = 0; i < n; i++) {
       const h = terrain.sample(p.x, p.z, tmpN);
-      const isSnow = h > 140 && tmpN.y > 0.58;
+      const isSnow = h > SNOW_LINE - 14 && tmpN.y > 0.58;
       dustFx.spawn(
         p.x + (Math.random() - 0.5) * 1.2, p.y + 0.15, p.z + (Math.random() - 0.5) * 1.2,
         -v.x * 0.15 + (Math.random() - 0.5) * 4, 2 + Math.random() * 3 + sp * 0.04, -v.z * 0.15 + (Math.random() - 0.5) * 4,

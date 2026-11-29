@@ -70,6 +70,7 @@ function bunker(T) {
   P.push(box([-13, 3.6, -6], [1, 3.6, 8], COLORS.concrete));
   P.push(box([0, 7.6, -7], [14, 0.4, 7.4], COLORS.concrete));                   // roof (back half)
   P.push(box([0, 6.2, -14.1], [14.05, 0.5, 1.05], T, { collide: false }));      // team trim
+  for (const sx of [-1, 1]) P.push(box([sx * 14.06, 3.8, -6], [0.08, 2.6, 1.1], T, { collide: false })); // banners
   P.push(slab([0, 8, 0.3], [0, 0, 22], 3.2, 1.2, COLORS.metal));                // roof ramp (ski off it!)
   P.push(slab([3, 8.16, 0.3], [3, 0.16, 22], 0.25, 0.3, COLORS.hazard, { collide: false, ext: 0.2 }));
   P.push(slab([-3, 8.16, 0.3], [-3, 0.16, 22], 0.25, 0.3, COLORS.hazard, { collide: false, ext: 0.2 }));
@@ -84,6 +85,9 @@ function tower(T) {
   P.push(box([0, 20.4, 0], [8.5, 0.4, 8.5], COLORS.metal));
   P.push(box([0, 21.5, -8.1], [8.5, 0.7, 0.4], COLORS.concreteDark));
   P.push(box([0, 16, 0], [5.1, 0.8, 5.1], T, { collide: false }));
+  P.push(box([0, 11, 5.08], [1.3, 3.4, 0.08], T, { collide: false }));            // banners
+  P.push(box([5.08, 11, 0], [0.08, 3.4, 1.3], T, { collide: false }));
+  P.push(box([-5.08, 11, 0], [0.08, 3.4, 1.3], T, { collide: false }));
   P.push(slab([0, 20.8, 8.5], [0, 0, 46], 4, 1.3, COLORS.metal));               // long launch ramp
   P.push(slab([3.75, 20.96, 8.5], [3.75, 0.16, 46], 0.25, 0.3, COLORS.hazard, { collide: false, ext: 0.2 }));
   P.push(slab([-3.75, 20.96, 8.5], [-3.75, 0.16, 46], 0.25, 0.3, COLORS.hazard, { collide: false, ext: 0.2 }));
@@ -106,6 +110,7 @@ function fortress(T) {
     const cx = Math.sin(a) * R, cz = Math.cos(a) * R;
     P.push({ ...box([cx, 4.5, cz], [8.6, 4.5, 1.4], COLORS.concrete), m });
     P.push({ ...box([cx, 9.2, cz], [8.7, 0.25, 1.5], T, { collide: false }), m });
+    P.push({ ...box([cx + Math.sin(a) * 1.45, 5.6, cz + Math.cos(a) * 1.45], [1.2, 2.8, 0.08], T, { collide: false }), m }); // banner
   }
   // Reactor core (collider; the glowing core itself is drawn by the rush view).
   P.push(box([0, 6, 0], [4.2, 6, 4.2], COLORS.metal));

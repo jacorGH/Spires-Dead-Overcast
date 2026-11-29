@@ -78,6 +78,15 @@ function basePieces(team) {
   // Team trim on front face (below roof lip so it never bumps your skis).
   P.push(box([0, R - 0.7, 8.12], [18.05, 0.6, 0.2], T, { collide: false }));
   P.push(box([0, 9.4, 8.12], [18.05, 0.35, 0.2], T, { collide: false }));
+  // Hanging team banners (after the key art).
+  for (const sx of [-13, -7, 7, 13]) {
+    P.push(box([sx, R - 4.4, 8.22], [1.15, 3.2, 0.08], T, { collide: false }));
+    P.push(box([sx, R - 1.15, 8.3], [1.35, 0.12, 0.14], COLORS.metal, { collide: false }));
+    P.push(box([sx, R - 7.75, 8.24], [0.6, 0.18, 0.06], T, { collide: false }));
+  }
+  for (const sx of [-1, 1]) {
+    P.push(box([sx * 5.12, 22, -31], [0.08, 3.4, 1.2], T, { collide: false }));
+  }
   // Doorway frame.
   P.push(box([0, 3.4, 8.2], [4.6, 3.4, 0.28], COLORS.metal, { collide: false }));
   P.push(box([0, 3.0, 8.3], [3.4, 3.0, 0.2], 0x2a2f38, { collide: false }));
