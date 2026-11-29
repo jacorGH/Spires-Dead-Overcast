@@ -4,15 +4,15 @@
 export const MISSIONS = [
   {
     id: 1, name: 'Ridgefall', role: 'attack', tickets: 70, allies: 3, enemies: 4, enemySkill: 0.45, allySkill: 0.65,
-    brief: 'Ski off the HQ hill and push north through Spine Valley. Arm both uplinks in each sector, then hold them until they blow. The reactor at the end can also be shot down.',
+    brief: 'The Dead Overcast has settled over Spine Valley and the enemy Spire looms at its north end. Ski off the HQ hill and push north. Arm both uplinks in each sector and hold them until they blow. Watch for red rings: the strikes from the cloud hit both sides.',
   },
   {
     id: 2, name: 'Hold the Spine', role: 'defend', tickets: 36, allies: 4, enemies: 6, enemySkill: 0.5, allySkill: 0.65,
-    brief: 'Now you\'re the defender. Stay near your uplinks and disarm any charge they plant. Every attacker you drop costs them a ticket. Burn their tickets to zero.',
+    brief: 'They\'re coming down the valley under the cloud. Stay near your uplinks and disarm any charge they plant. Every attacker you drop costs them a ticket. Burn their tickets to zero, and stay out of the red rings.',
   },
   {
-    id: 3, name: 'Reactor Run', role: 'attack', tickets: 50, allies: 3, enemies: 7, enemySkill: 0.85, allySkill: 0.75,
-    brief: 'Elite defenders and fewer tickets. Use the lightning rifle off your jets, gravity wells to pull them off the uplinks, and mortar the reactor.',
+    id: 3, name: 'Anchor Break', role: 'attack', tickets: 50, allies: 3, enemies: 7, enemySkill: 0.85, allySkill: 0.75,
+    brief: 'The fortress reactor anchors the Spire\'s beachhead. Elite defenders, fewer tickets. Use the lightning rifle off your jets, gravity wells to drag them off the uplinks, and mortar the anchor until it breaks.',
   },
 ];
 
@@ -20,7 +20,7 @@ const ARM_TIME = 2.5;
 const DISARM_TIME = 3;
 const FUSE = 18;
 const SECTOR_BONUS = 25;
-const KEY = 'ridgerunner.campaign';
+const KEY = 'ridgerunner.campaign'; // old project name kept so saves carry over
 
 export function loadProgress() {
   try { return Object.assign({ unlocked: 1, results: {} }, JSON.parse(localStorage.getItem(KEY))); } catch { return { unlocked: 1, results: {} }; }

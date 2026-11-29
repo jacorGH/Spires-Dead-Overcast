@@ -1,4 +1,4 @@
-/* Ridgerunner — HUD & touch controls */
+/* Spires: Dead Overcast — HUD & touch controls */
 :root {
   --ink: #10141c;
   --paper: #f4f7fb;
@@ -13,7 +13,7 @@
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body {
-  margin: 0; height: 100%; overflow: hidden; background: #cfe3f2;
+  margin: 0; height: 100%; overflow: hidden; background: #2b313d;
   font-family: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, sans-serif;
   color: var(--paper);
   -webkit-user-select: none; user-select: none;
@@ -212,21 +212,33 @@ html, body {
 }
 
 /* ---------- menu ---------- */
+#danger {
+  position: absolute; left: 50%; top: 34%; transform: translateX(-50%); opacity: 0; pointer-events: none;
+  font-weight: 900; font-size: 18px; letter-spacing: 0.1em; color: #ff6a5a; white-space: nowrap;
+}
+#danger.show { opacity: 1; animation: blink 0.25s infinite alternate; }
 #menu {
-  position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center;
-  background: linear-gradient(180deg, rgba(61, 127, 217, 0.55), rgba(16, 20, 28, 0.65));
+  position: fixed; inset: 0; z-index: 10; display: flex; align-items: flex-start; justify-content: center;
+  background: linear-gradient(180deg, rgba(43, 49, 61, 0.7), rgba(16, 20, 28, 0.8));
   padding: calc(10px + var(--st)) calc(10px + var(--sr)) calc(10px + var(--sb)) calc(10px + var(--sl));
   overflow: auto;
 }
 #menu.hidden { display: none; }
 .panel {
+  margin: auto;   /* safe centering: tall panels scroll instead of clipping their top */
   background: var(--paper); color: var(--ink); border: 4px solid var(--ink); border-radius: 18px;
   box-shadow: 0 8px 0 var(--ink); padding: 16px 22px; max-width: 560px; width: 100%;
 }
-.panel h1 { margin: 0; font-size: 34px; letter-spacing: 0.08em; font-weight: 900; }
+.brand { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.brand h1 { margin: 0; font-size: 40px; letter-spacing: 0.22em; font-weight: 900; line-height: 1; }
+.brand span { font-size: 14px; font-weight: 900; letter-spacing: 0.35em; color: #c4302b; }
+.panel h2 { margin: 6px 0 0; font-size: 18px; letter-spacing: 0.08em; font-weight: 900; }
+#results .panel h1 { margin: 0; font-size: 34px; letter-spacing: 0.08em; font-weight: 900; }
 .panel .tag { margin: 0 0 10px; font-weight: 700; opacity: 0.7; letter-spacing: 0.1em; text-transform: uppercase; font-size: 12px; }
 .howto { font-size: 13px; line-height: 1.45; margin-bottom: 10px; }
 .howto .kb { opacity: 0.6; font-size: 11px; }
+details.controls { margin-bottom: 8px; }
+details.controls summary { font-size: 12px; font-weight: 900; letter-spacing: 0.12em; cursor: pointer; margin-bottom: 4px; }
 .row { display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 700; margin: 6px 0; }
 .row input[type=range] { flex: 1; }
 .buttons { display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
@@ -296,7 +308,7 @@ body.rush #feed { top: calc(40px + var(--st)); }
 .modes > button { font: inherit; font-weight: 800; border: 3px solid var(--ink); border-radius: 10px; background: #dfe5ee; padding: 6px 12px; box-shadow: 0 3px 0 var(--ink); color: var(--ink); }
 
 #results {
-  position: fixed; inset: 0; z-index: 12; display: flex; align-items: center; justify-content: center;
+  position: fixed; inset: 0; z-index: 12; display: flex; align-items: flex-start; justify-content: center;
   background: rgba(16, 20, 28, 0.65); padding: 10px;
 }
 #results.hidden { display: none; }
@@ -309,7 +321,7 @@ body.rush #feed { top: calc(40px + var(--st)); }
 
 /* ---------- loadout ---------- */
 #loadout {
-  position: fixed; inset: 0; z-index: 9; display: flex; align-items: center; justify-content: center;
+  position: fixed; inset: 0; z-index: 9; display: flex; align-items: flex-start; justify-content: center;
   background: rgba(16, 20, 28, 0.55);
   padding: calc(8px + var(--st)) calc(8px + var(--sr)) calc(8px + var(--sb)) calc(8px + var(--sl)); overflow: auto;
 }
@@ -434,6 +446,8 @@ body.rush #feed { top: calc(40px + var(--st)); }
 
 #rotate { display: flex; } }
 
+#loading b { font-size: 34px; letter-spacing: 0.25em; }
+#loading small { color: #e5484d; letter-spacing: 0.35em; font-weight: 900; }
 #loading {
   position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center;
   background: #10141c; color: var(--paper); font-weight: 800; letter-spacing: 0.08em; padding: 20px; text-align: center;

@@ -1,4 +1,4 @@
-// Ridgerunner — tuning constants. Copyright (c) 2026 Jacob Cooper.
+// Spires: Dead Overcast — tuning constants. Copyright (c) 2026 Jacob Cooper.
 // Everything that shapes the "feel" lives here so you can tweak from your phone.
 
 export const CFG = {

@@ -1,11 +1,11 @@
 {
-  "name": "Ridgerunner",
-  "short_name": "Ridgerunner",
+  "name": "Spires: Dead Overcast",
+  "short_name": "Spires",
   "start_url": "./",
   "display": "fullscreen",
   "orientation": "landscape",
   "background_color": "#10141c",
-  "theme_color": "#cfe3f2",
+  "theme_color": "#2b313d",
   "icons": [
     { "src": "icons/icon-180.png", "sizes": "180x180", "type": "image/png" },
     { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" }

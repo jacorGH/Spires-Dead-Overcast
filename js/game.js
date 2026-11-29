@@ -2,8 +2,8 @@
 
 import { CFG } from './config.js';
 
-const KEY_BEST = 'ridgerunner.best';
-const KEY_GHOST = 'ridgerunner.ghost';
+const KEY_BEST = 'ridgerunner.best'; // old project name kept so saves carry over
+const KEY_GHOST = 'ridgerunner.ghost'; // old project name kept so saves carry over
 const GHOST_HZ = 20;
 
 function load(key) {

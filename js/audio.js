@@ -107,6 +107,8 @@ export class Sound {
       case 'empty': this.tone(900, 0.03, 'square', 0.05); break;
       case 'bounce': this.tone(520, 0.04, 'triangle', 0.06); break;
       case 'swap': this.tone(440, 0.05, 'triangle', 0.05); this.tone(660, 0.05, 'triangle', 0.05, 0.05); break;
+      case 'strikeWarn': this.tone(1400, 1.9, 'sine', 0.06 * amount + 0.01, 0, -1100); this.tone(1406, 1.9, 'sine', 0.04 * amount, 0, -1100); break;
+      case 'thunder': this.noise(2.2, 'lowpass', 500, 40, 0.5 * amount + 0.05, 0.08); break;
       case 'death': this.noise(0.9, 'lowpass', 1200, 80, 0.5); this.tone(220, 0.7, 'sawtooth', 0.12, 0, -180); break;
       case 'start': this.tone(660, 0.08, 'square', 0.06); break;
       case 'jump': this.tone(220, 0.12, 'triangle', 0.08, 0, 180); break;

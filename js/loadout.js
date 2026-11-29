@@ -51,7 +51,7 @@ export const PACKS = {
 };
 export const PACK_ORDER = ['energy', 'shield', 'repair', 'ammo', 'station'];
 
-const KEY = 'ridgerunner.loadout';
+const KEY = 'ridgerunner.loadout'; // old project name kept so saves carry over
 
 export class Loadout {
   constructor(preset = null) {

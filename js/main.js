@@ -1,4 +1,4 @@
-// Ridgerunner — Tribes-style ski & jet vertical slice.
+// Spires: Dead Overcast — Tribes-style ski & jet game.
 // Copyright (c) 2026 Jacob Cooper. All rights reserved.
 
 import * as THREE from 'three';
@@ -13,7 +13,7 @@ import { Sound } from './audio.js';
 import { OUTLINE_SHARED } from './render/toon.js';
 import { buildTerrainMesh } from './render/terrainMesh.js';
 import { buildStructures } from './render/structures.js';
-import { buildSky, buildClouds, buildFarMountains, buildRocks, buildTrees, PALETTE, SUN_DIR } from './render/environment.js';
+import { buildSky, buildClouds, buildFarMountains, buildRocks, buildTrees, buildEnemySpire, PALETTE, STORM, SUN_DIR } from './render/environment.js';
 import { Flag, PlayerModel, Ghost } from './render/actors.js';
 import { Particles, SpeedStreaks, FX_SHARED } from './render/fx.js';
 import { COLORS } from './world.js';
@@ -43,9 +43,11 @@ const QUALITY = [2, 1.6, 1.3, 1.0];
 let qLevel = QUALITY.findIndex((q) => q <= Math.min(window.devicePixelRatio || 1, 2));
 if (qLevel < 0) qLevel = QUALITY.length - 1;
 
+const STORMY = MODE === 'rush';           // the campaign happens under the Dead Overcast
+const PAL = STORMY ? STORM : PALETTE;
 const scene = new THREE.Scene();
-scene.fog = new THREE.Fog(PALETTE.horizon.clone(), 260, 2600);
-scene.background = PALETTE.horizon.clone();
+scene.fog = STORMY ? new THREE.Fog(PAL.horizon.clone(), 180, 1900) : new THREE.Fog(PAL.horizon.clone(), 260, 2600);
+scene.background = PAL.horizon.clone();
 
 const camera = new THREE.PerspectiveCamera(CFG.camera.fov, 1, 0.15, 6000);
 camera.rotation.order = 'YXZ';
@@ -65,9 +67,10 @@ window.addEventListener('orientationchange', () => setTimeout(resize, 250));
 resize();
 
 // ---------------------------------------------------------------- lights
-const hemi = new THREE.HemisphereLight(0xd9ebff, 0x6c7d58, 1.1);
+const HEMI_I = STORMY ? 1.35 : 1.1, SUN_I = STORMY ? 1.45 : 2.3;
+const hemi = new THREE.HemisphereLight(STORMY ? 0xb8c3d4 : 0xd9ebff, STORMY ? 0x4a5444 : 0x6c7d58, HEMI_I);
 scene.add(hemi);
-const sun = new THREE.DirectionalLight(0xfff2dc, 2.3);
+const sun = new THREE.DirectionalLight(STORMY ? 0xd8dfea : 0xfff2dc, SUN_I);
 sun.castShadow = true;
 const SH = 110;
 sun.shadow.mapSize.set(2048, 2048);
@@ -83,11 +86,14 @@ const world = MODE === 'rush' ? buildRushWorld(terrain, ATT, ATT === 'blue' ? 'r
 const flagsOn = !!world.flags;
 if (MODE === 'rush') document.body.classList.add('rush');
 
-const sky = buildSky();
+const sky = buildSky(PAL);
 scene.add(sky);
 scene.add(buildFarMountains());
-const clouds = buildClouds();
+const clouds = buildClouds(STORMY);
 scene.add(clouds);
+const enemySpire = STORMY ? buildEnemySpire(40, -1250) : null;
+if (enemySpire) scene.add(enemySpire);
+let flash = 0;   // lightning / strike flash
 scene.add(buildTerrainMesh(terrain));
 scene.add(buildStructures(world));
 scene.add(buildRocks(world.rocks));
@@ -130,6 +136,7 @@ const view = new CombatView(scene, camera, combat, { jet: jetFx, dust: dustFx })
 const loUI = new LoadoutUI();
 const match = MODE === 'rush' ? new RushMatch(world, terrain, combat, MISSION, me) : null;
 if (match) for (const b of match.bots) view.addActorModel(b);
+combat.overcast = STORMY;
 let resultsShown = false;
 let shake = 0;
 
@@ -204,7 +211,7 @@ function pause() {
   running = false;
   input.releaseAll();
   sound.suspend();
-  menuTitle.textContent = MISSION ? `PAUSED · ${MISSION.name.toUpperCase()}` : 'PAUSED';
+  menuTitle.textContent = MISSION ? `PAUSED · ${MISSION.name.toUpperCase()}` : 'PAUSED · FLAG RUN';
   goBtn.textContent = 'RESUME';
   document.getElementById('restart').style.display = '';
   menu.classList.remove('hidden');
@@ -362,11 +369,24 @@ function handleCombatEvent(e) {
     }
     case 'actorDeath':
       if (match && !(e.attacker && e.attacker.human) && !e.actor.human) {
-        const who = e.attacker && e.attacker !== e.actor ? e.attacker.name : 'terrain';
+        const who = e.weapon === 'overcast' ? 'the Overcast' : e.attacker && e.attacker !== e.actor ? e.attacker.name : 'terrain';
         hud.feed(`${who} &rarr; ${e.actor.name}`, e.actor.team === me.team ? 'loss' : '');
       }
       break;
     case 'immune': hud.toast('NOT ACTIVE YET — HIT THE CURRENT SECTOR', 1); break;
+    case 'strikeWarn': {
+      const d = distTo(e);
+      if (d < 120) sound.sfx('strikeWarn', 1 - d / 120);
+      break;
+    }
+    case 'strike': {
+      const d = distTo(e);
+      sound.boom(d, true);
+      if (d < 260) sound.sfx('thunder', 1 - d / 260);
+      flash = Math.max(flash, d < 150 ? 1 : 0.5);
+      shake = Math.max(shake, Math.max(0, 1 - d / 90) * 0.5);
+      break;
+    }
     case 'power':
       hud.banner(e.on ? 'ENEMY POWER RESTORED<br><small>turrets back online</small>' : 'GENERATORS DOWN<br><small>turrets offline</small>', 2.4, e.on ? 'red' : 'blue');
       break;
@@ -639,7 +659,21 @@ function frame(now) {
   updateCamera(dt);
   updateSun();
   sky.position.copy(camera.position);
-  clouds.rotation.y = t * 0.0025;
+  clouds.rotation.y = t * (STORMY ? 0.006 : 0.0025);
+  if (STORMY) {
+    // Random sheet lightning inside the overcast, plus strike flashes.
+    if (running && Math.random() < dt * 0.08) flash = Math.max(flash, 0.35 + Math.random() * 0.4);
+    flash = Math.max(0, flash - dt * 3.5);
+    sky.material.uniforms.uFlash.value = flash;
+    hemi.intensity = HEMI_I + flash * 1.6;
+    enemySpire.userData.glow.color.setHex(Math.sin(t * 2) > 0.6 ? 0xff6a5a : 0xff3b30);
+    // Warn the player when they're standing in a strike zone.
+    let inZone = false;
+    for (const st of combat.strikes) {
+      if (Math.hypot(st.x - player.pos.x, st.z - player.pos.z) < st.r + 1.5) { inZone = true; break; }
+    }
+    hud.danger(inZone);
+  }
 
   jetFx.update(dt);
   dustFx.update(dt);

@@ -1,6 +1,6 @@
-# Ridgerunner: Ski & Jet vertical slice
+# Spires: Dead Overcast
 
-A Tribes: Aerial Assault–style movement demo for iPhone. You ski down long slopes, launch off the crests, jet across the valley, snatch the red flag off its pedestal on the enemy roof, and bring it home. Built with Three.js (r160) and plain ES modules, with no build step.
+A Tribes: Aerial Assault–style ski-and-jetpack game for iPhone, and the first chapter of the **Spires** universe. You ski down long slopes, launch off the crests, jet across the valley, snatch the red flag off its pedestal on the enemy roof, and bring it home. Built with Three.js (r160) and plain ES modules, with no build step.
 
 ## Run it
 - **GitHub Pages:** push this folder to a repo, then turn on Pages (Settings → Pages → deploy from branch, root). Open the URL on your iPhone in **landscape**.
@@ -33,12 +33,18 @@ The core loop: with **SKI** on, point downhill. Gravity pulls you along the slop
 - **Red base defenses:** 3 turrets powered by 2 generators. Destroy both generators to switch the turrets off. Generators come back after 60 s and turrets after 40 s. **4 sentry drones** patrol the midfield and the red base and shoot discs at you. A direct non-chaingun hit on a drone scores a **MIDAIR!**
 - Turn off **Base defenses** in the menu for pure free skiing.
 
-## Campaign: Rush in Spine Valley (v0.3)
+## The Dead Overcast (v0.4)
+An enemy fleet has settled into the cloud layer and blotted out the sun. From that grey lid it drives colossal **Spires** into the land as beachheads and rains strikes on anything that stands still. The survivors fight on the ridges and survive by never stopping: skiing, jetting, always moving.
+- **Campaign weather:** the campaign plays under a low storm ceiling, with sheet lightning flickering in the cloud. Flag Run keeps the clear sky as the sandbox.
+- **Overcast strikes:** every few seconds a **red ring** marks a spot near someone, usually where they're heading. The inner ring closes as the strike comes in, then it lands with splash damage on **both teams**. An "INCOMING STRIKE" warning appears when you're inside a ring. Bots try to dodge too.
+- **The enemy Spire:** a huge black spike with red seams stands beyond the north end of Spine Valley. It gets bigger as you push sector by sector toward the anchor.
+
+## Campaign: Rush in Spine Valley
 Bad Company 2's Rush mode on a Tribes map. Open the menu and choose a mission, or go straight to `?mode=rush&m=1`. Missions unlock as you win them.
 - **Map:** a long valley in three sectors. Attackers start on a snowy hill and push north. Each sector has two objectives: an uplink inside a bunker (go in through the open front), an uplink on top of a tower (jet up or ski up the long ramp), and at the end a **reactor** inside a walled fortress that can also be shot down.
 - **Attack:** stand on an objective to **arm** it (2.5 s, blocked if defenders are close), then keep defenders off it for 18 s until it blows. Destroying both objectives unlocks a forward spawn and adds tickets. Each attacker death costs a ticket.
 - **Defend:** stand on an armed objective to **disarm** it (3 s). Drain the attackers' tickets to zero.
-- **Missions:** 1 Ridgefall (attack, easy), 2 Hold the Spine (defend), 3 Reactor Run (attack with elite defenders, some carrying lightning rifles).
+- **Missions:** 1 Ridgefall (attack, easy), 2 Hold the Spine (defend), 3 Anchor Break (attack with elite defenders, some carrying lightning rifles).
 - **Bots on both sides** use the same physics you do: they ski downhill, jet up slopes and onto towers, lead their disc shots, and switch to the chaingun up close. Turrets guard each sector.
 
 ## New weapons
@@ -86,5 +92,7 @@ js/render/combatView.js  projectiles, toon explosions, defenses, stations, first
 - Speed streaks, an FOV kick, ski spray and jet exhaust sell the speed.
 - Render resolution drops automatically if the phone can't hold about 50 fps.
 
+Saves (best times, loadout, campaign progress) still use the old `ridgerunner.*` storage keys, so nothing resets after the rename.
+
 ---
-Copyright (c) 2026 Jacob Cooper. All rights reserved.
+Spires: Dead Overcast. Copyright (c) 2026 Jacob Cooper. All rights reserved.

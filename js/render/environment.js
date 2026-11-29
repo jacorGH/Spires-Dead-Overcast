@@ -8,16 +8,26 @@ export const PALETTE = {
   skyTop: new THREE.Color(0x3d7fd9),
   horizon: new THREE.Color(0xcfe3f2),
   ground: new THREE.Color(0x8fa3b3),
+  sun: true,
+};
+// The Dead Overcast: a low grey lid of cloud, no sun disc.
+export const STORM = {
+  skyTop: new THREE.Color(0x2b313d),
+  horizon: new THREE.Color(0x8c96a5),
+  ground: new THREE.Color(0x4d5562),
+  sun: false,
 };
 export const SUN_DIR = new THREE.Vector3(0.55, 0.72, 0.42).normalize();
 
-export function buildSky() {
+export function buildSky(pal = PALETTE) {
   const mat = new THREE.ShaderMaterial({
     uniforms: {
-      uTop: { value: PALETTE.skyTop },
-      uHorizon: { value: PALETTE.horizon },
-      uBottom: { value: PALETTE.ground },
+      uTop: { value: pal.skyTop.clone() },
+      uHorizon: { value: pal.horizon.clone() },
+      uBottom: { value: pal.ground.clone() },
       uSun: { value: SUN_DIR },
+      uSunOn: { value: pal.sun ? 1 : 0 },
+      uFlash: { value: 0 },
     },
     vertexShader: /* glsl */`
       varying vec3 vDir;
@@ -28,6 +38,7 @@ export function buildSky() {
       }`,
     fragmentShader: /* glsl */`
       uniform vec3 uTop, uHorizon, uBottom, uSun;
+      uniform float uSunOn, uFlash;
       varying vec3 vDir;
       void main() {
         vec3 d = normalize(vDir);
@@ -35,8 +46,9 @@ export function buildSky() {
         vec3 col = mix(uHorizon, uTop, smoothstep(0.02, 0.5, h));
         col = mix(col, uBottom, smoothstep(0.0, -0.15, h));
         float s = dot(d, normalize(uSun));
-        col = mix(col, vec3(1.0, 0.98, 0.9), step(0.9965, s));        // hard sun disc
-        col = mix(col, col * 1.12 + 0.04, step(0.985, s) * (1.0 - step(0.9965, s))); // toon halo ring
+        col = mix(col, vec3(1.0, 0.98, 0.9), step(0.9965, s) * uSunOn);        // hard sun disc
+        col = mix(col, col * 1.12 + 0.04, step(0.985, s) * (1.0 - step(0.9965, s)) * uSunOn); // toon halo ring
+        col += vec3(0.75, 0.8, 0.95) * uFlash * smoothstep(-0.1, 0.6, h);  // lightning in the cloud
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>
       }`,
@@ -50,15 +62,16 @@ export function buildSky() {
   return mesh;
 }
 
-export function buildClouds() {
+export function buildClouds(storm = false) {
   const rnd = mulberry32(7);
   const parts = [], hulls = [];
-  for (let c = 0; c < 16; c++) {
-    const a = rnd() * Math.PI * 2, r = 300 + rnd() * 1300;
-    const cx = Math.cos(a) * r, cz = Math.sin(a) * r, cy = 330 + rnd() * 120;
+  const count = storm ? 60 : 16;
+  for (let c = 0; c < count; c++) {
+    const a = rnd() * Math.PI * 2, r = (storm ? 0 : 300) + rnd() * (storm ? 1900 : 1300);
+    const cx = Math.cos(a) * r, cz = Math.sin(a) * r, cy = storm ? 250 + rnd() * 50 : 330 + rnd() * 120;
     const blobs = 4 + Math.floor(rnd() * 4);
     for (let b = 0; b < blobs; b++) {
-      const s = 18 + rnd() * 26;
+      const s = (storm ? 30 : 18) + rnd() * (storm ? 40 : 26);
       const g = new THREE.IcosahedronGeometry(1, 0);
       const M = new THREE.Matrix4().compose(
         new THREE.Vector3(cx + (rnd() - 0.5) * 90, cy + (rnd() - 0.3) * 14, cz + (rnd() - 0.5) * 50),
@@ -67,13 +80,47 @@ export function buildClouds() {
       );
       const hg = smoothHullGeometry(g);
       g.applyMatrix4(M); hg.applyMatrix4(M);
-      parts.push(paint(g, 0xffffff)); hulls.push(hg);
+      parts.push(paint(g, storm ? (rnd() < 0.5 ? 0x5a6270 : 0x6b7381) : 0xffffff)); hulls.push(hg);
     }
   }
   const group = new THREE.Group();
-  const mat = toonMaterial({ vertexColors: true, flatShading: true, emissive: 0x8a96a8 });
+  const mat = toonMaterial({ vertexColors: true, flatShading: true, emissive: storm ? 0x2a2f38 : 0x8a96a8 });
   group.add(new THREE.Mesh(mergeGeometries(parts), mat));
-  group.add(new THREE.Mesh(mergeGeometries(hulls), outlineMaterial(0x5c6b80, 1.5, 3000)));
+  group.add(new THREE.Mesh(mergeGeometries(hulls), outlineMaterial(storm ? 0x1d222b : 0x5c6b80, 1.5, 3000)));
+  return group;
+}
+
+// The enemy Spire: a colossal black spike driven into the far end of the valley.
+// It sits beyond the playable area and looms larger as you push north.
+export function buildEnemySpire(x, z) {
+  const group = new THREE.Group();
+  group.position.set(x, -40, z);
+  group.rotation.set(0.12, 0.4, -0.06);
+  const body = new THREE.Mesh(new THREE.ConeGeometry(85, 900, 6, 8).translate(0, 450, 0), toonMaterial({ color: 0x15181f, flatShading: true }));
+  const shards = [];
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    const sh = new THREE.ConeGeometry(18 + i * 3, 220 + i * 40, 5).translate(0, 110 + i * 20, 0);
+    sh.rotateZ(0.35); sh.rotateY(a); sh.translate(Math.cos(a) * 70, 0, Math.sin(a) * 70);
+    shards.push(sh);
+  }
+  const shardMesh = new THREE.Mesh(mergeGeometries(shards.map((g) => g.toNonIndexed())), toonMaterial({ color: 0x1d2129, flatShading: true }));
+  group.add(body, shardMesh);
+  group.add(new THREE.Mesh(smoothHullGeometry(body.geometry), outlineMaterial(0x05060a, 2, 4000)));
+  // Glowing red seams.
+  const glow = new THREE.MeshBasicMaterial({ color: 0xff3b30, fog: false });
+  for (let i = 0; i < 4; i++) {
+    const y = 120 + i * 170;
+    const r = 85 * (1 - y / 900) + 1.5;
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(r, 2.2 + (3 - i) * 0.6, 3, 6), glow);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = y;
+    group.add(ring);
+  }
+  const tip = new THREE.Mesh(new THREE.OctahedronGeometry(14, 0), glow);
+  tip.position.y = 905;
+  group.add(tip);
+  group.userData.glow = glow;
   return group;
 }
 

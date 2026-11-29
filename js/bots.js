@@ -89,6 +89,20 @@ export class BotBrain {
         mx = rx * this.strafe * 0.7; mz = rz * this.strafe * 0.7;
       }
     }
+    // Get out from under an incoming strike.
+    let dodging = false;
+    for (const st of c.strikes) {
+      const dx = px - st.x, dz = pz - st.z, d = Math.hypot(dx, dz);
+      if (d >= st.r + 3) continue;
+      // Each bot decides once per strike whether it noticed in time.
+      if (!st.noticed) st.noticed = new Map();
+      if (!st.noticed.has(this)) st.noticed.set(this, Math.random() < 0.3 + this.skill * 0.5);
+      if (st.noticed.get(this)) {
+        mx = d > 0.1 ? dx / d : 1; mz = d > 0.1 ? dz / d : 0;
+        dodging = true;
+        break;
+      }
+    }
     this.moveX = mx; this.moveZ = mz;
 
     // Ski when heading downhill or already fast; plant feet near the goal.
@@ -96,7 +110,7 @@ export class BotBrain {
     const ahead = T.height(px + mx * 22, pz + mz * 22);
     const downhill = ahead < here - 1.2;
     const fast = p.hSpeed > 14;
-    this.inp.ski = !atGoal && dist > 25 && (downhill || fast);
+    this.inp.ski = !dodging && !atGoal && dist > 25 && (downhill || fast);
 
     // Jets: climb slopes, cross gaps, glide toward far goals, get unstuck.
     const rise = g ? g.y - py : 0;

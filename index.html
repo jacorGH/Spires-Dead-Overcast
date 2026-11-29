@@ -6,8 +6,9 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="theme-color" content="#cfe3f2">
-  <title>Ridgerunner — Ski &amp; Jet</title>
+  <meta name="theme-color" content="#2b313d">
+  <meta name="apple-mobile-web-app-title" content="Spires">
+  <title>Spires: Dead Overcast</title>
   <link rel="icon" href="icons/icon-180.png">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
@@ -46,6 +47,7 @@
     <div id="vignette"></div>
     <div id="tbar"><span>TARGET</span><div><i></i></div></div>
     <div id="toast"></div>
+    <div id="danger">&#9888; INCOMING STRIKE &mdash; MOVE</div>
     <div id="wp"><div class="wp-arrow"></div><div class="wp-label"></div></div>
     <div id="banner"></div>
     <canvas id="minimap"></canvas>
@@ -70,9 +72,11 @@
 
   <div id="menu">
     <div class="panel">
-      <h1 id="menu-title">RIDGERUNNER</h1>
-      <p class="tag">ski &middot; jet &middot; grab the flag</p>
+      <div class="brand"><h1>SPIRES</h1><span>DEAD OVERCAST</span></div>
+      <h2 id="menu-title">FLAG RUN</h2>
+      <p class="tag">sandbox &middot; ski &middot; jet &middot; grab the flag</p>
       <p id="brief" class="brief"></p>
+      <details class="controls"><summary>CONTROLS &amp; TIPS</summary>
       <div class="howto">
         <div><b>Left thumb</b> move &nbsp;·&nbsp; <b>Right thumb</b> look</div>
         <div><b>SKI</b> toggle = frictionless. Point downhill and let gravity work.</div>
@@ -83,6 +87,7 @@
         <div class="kb">Keyboard: WASD · mouse look · click fire · right-click/Shift jet · Space jump/ski · Q ski toggle · C/wheel swap · 1-3 weapon · F pack · I gear · V camera · R reset</div>
         <div class="kb">Controller: L-stick move · R-stick look · RT fire · LT/LB jet · A jump/ski · X ski toggle · RB swap · B pack · D-pad up gear · Y camera</div>
       </div>
+      </details>
       <label class="row">Look sensitivity <input id="sens" type="range" min="0.3" max="2.5" step="0.05"><span id="sens-val">1.00</span></label>
       <label class="row"><input id="invert" type="checkbox"> Invert look Y</label>
       <label class="row" id="defenses-row"><input id="defenses" type="checkbox" checked> Base defenses (turrets + drones). Off = free ski</label>
@@ -92,7 +97,7 @@
         <button id="clear-best" class="ghost">Reset best</button>
       </div>
       <div class="modes">
-        <div class="sub">CAMPAIGN · SPINE VALLEY</div>
+        <div class="sub">CAMPAIGN · DEAD OVERCAST · SPINE VALLEY</div>
         <div id="missions"></div>
         <button id="to-ctf" class="ghost">Flag Run sandbox</button>
       </div>
@@ -127,7 +132,7 @@
   </div>
 
   <div id="rotate"><div>&#8635;<br>Turn your phone sideways</div></div>
-  <div id="loading">Building the valley…</div>
+  <div id="loading"><div><b>SPIRES</b><br><small>DEAD OVERCAST</small><br><br>Building the valley…</div></div>
   <noscript>This demo needs JavaScript.</noscript>
 
   <script type="module" src="js/main.js"></script>

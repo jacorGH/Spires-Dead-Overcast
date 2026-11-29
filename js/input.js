@@ -1,7 +1,7 @@
 // Input: touch (floating stick + look-drag + buttons that ALSO steer the view),
 // keyboard + mouse (pointer lock), and gamepad (works with iPhone controllers).
 
-const SETTINGS_KEY = 'ridgerunner.settings';
+const SETTINGS_KEY = 'ridgerunner.settings'; // old project name kept so saves carry over
 
 export class Input {
   constructor(canvas) {

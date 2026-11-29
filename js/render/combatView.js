@@ -119,6 +119,8 @@ export class CombatView {
     this.bolts = [];
     this.boltPool = [];
     this.wellMeshes = new Map();
+    this.strikeMeshes = new Map();
+    this.flashCols = [];
     this.buildObjectives();
 
     this.C = {
@@ -422,6 +424,60 @@ export class CombatView {
     this.bolts = keep;
   }
 
+  // ---------- overcast strikes ----------
+  makeStrikeMesh(st) {
+    const g = new THREE.Group();
+    g.position.set(st.x, st.y + 0.25, st.z);
+    const ringMat = basic(0xff3b30, { transparent: true, opacity: 0.9, depthWrite: false });
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(st.r, 0.35, 3, 32).rotateX(Math.PI / 2), ringMat);
+    const inner = new THREE.Mesh(new THREE.TorusGeometry(1, 0.25, 3, 24).rotateX(Math.PI / 2), ringMat);
+    const fill = new THREE.Mesh(new THREE.CircleGeometry(st.r, 32).rotateX(-Math.PI / 2),
+      basic(0xff3b30, { transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide }));
+    const beamMat = basic(0xff6a5a, { transparent: true, opacity: 0.0, depthWrite: false, fog: false, blending: THREE.AdditiveBlending });
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 400, 6, 1, true).translate(0, 200, 0), beamMat);
+    g.add(ring, inner, fill, beam);
+    g.userData = { ring, inner, beamMat, ringMat };
+    this.scene.add(g);
+    return g;
+  }
+
+  updateStrikes(dt, t) {
+    const seen = new Set();
+    for (const st of this.combat.strikes) {
+      seen.add(st);
+      let m = this.strikeMeshes.get(st);
+      if (!m) { m = this.makeStrikeMesh(st); this.strikeMeshes.set(st, m); }
+      const k = st.t / st.warn;
+      const u = m.userData;
+      u.inner.scale.setScalar(1 + k * (st.r - 1));          // closing in = time left
+      u.ringMat.opacity = Math.sin(t * (10 + k * 30)) > 0 ? 0.95 : 0.45;
+      u.beamMat.opacity = k * k * 0.7;
+    }
+    for (const [st, m] of this.strikeMeshes) {
+      if (seen.has(st)) continue;
+      this.scene.remove(m);
+      this.strikeMeshes.delete(st);
+    }
+    // Impact columns.
+    const keep = [];
+    for (const f of this.flashCols) {
+      f.t += dt;
+      f.m.scale.set(1 + f.t * 6, 1, 1 + f.t * 6);
+      f.m.material.opacity = Math.max(0, 1 - f.t / 0.35);
+      if (f.t > 0.35) { this.scene.remove(f.m); continue; }
+      keep.push(f);
+    }
+    this.flashCols = keep;
+  }
+
+  strikeImpact(x, y, z) {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 3.2, 500, 8, 1, true).translate(0, 250, 0),
+      basic(0xffffff, { transparent: true, opacity: 1, depthWrite: false, fog: false }));
+    m.position.set(x, y, z);
+    this.scene.add(m);
+    this.flashCols.push({ m, t: 0 });
+  }
+
   // ---------- gravity wells ----------
   makeWellMesh() {
     const g = new THREE.Group();
@@ -469,7 +525,7 @@ export class CombatView {
   // ---------- events -> FX ----------
   boom(x, y, z, r, weapon) {
     const e = this.explosions[this.expI++ % this.explosions.length];
-    const tint = weapon === 'mortar' ? 0x9dff5a : weapon === 'plasma' ? 0xff7a2a : weapon === 'edisc' ? 0xff5a5a : weapon === 'grav' || weapon === 'gravblast' ? 0xb072ff : null;
+    const tint = weapon === 'overcast' ? 0xff3b30 : weapon === 'mortar' ? 0x9dff5a : weapon === 'plasma' ? 0xff7a2a : weapon === 'edisc' ? 0xff5a5a : weapon === 'grav' || weapon === 'gravblast' ? 0xb072ff : null;
     e.start(x, y, z, r, tint);
     const n = Math.min(26, 6 + Math.floor(r * 1.6));
     const { dust, jet } = this.fx;
@@ -495,6 +551,7 @@ export class CombatView {
       case 'explode': if (e.r > 0) this.boom(e.x, e.y, e.z, e.r, e.weapon); else this.spark(e.x, e.y, e.z); break;
       case 'spark': this.spark(e.x, e.y, e.z); break;
       case 'bolt': this.drawBolt(e); break;
+      case 'strike': this.strikeImpact(e.x, e.y, e.z); break;
       case 'actorDeath': if (!e.actor.human) this.boom(e.x, e.y, e.z, 6, e.actor.team === 'red' ? 'edisc' : 'disc'); break;
       case 'objDestroyed': this.boom(e.obj.x, e.obj.y + 2, e.obj.z, e.obj.type === 'fortress' ? 22 : 15, 'mortar'); break;
       case 'fire':
@@ -588,6 +645,7 @@ export class CombatView {
     this.updateViewmodel(dt, player, lo, firstPerson);
     this.updateBolts(dt);
     this.updateWells(dt, t);
+    this.updateStrikes(dt, t);
     for (const [a, m] of this.actorModels) {
       m.group.visible = !a.dead;
       if (!a.dead) m.update(a.p, t);

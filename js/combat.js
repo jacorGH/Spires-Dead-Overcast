@@ -16,6 +16,10 @@ export const ENEMY_WEAPONS = {
 
 const PAD = { drone: 1.5, turret: 1.3, gen: 2.6, objective: 2.0 };
 
+// The Dead Overcast: strikes fall from the cloud on everyone, both teams.
+export const OVERCAST_STRIKE = { id: 'overcast', splash: 11, dmg: 70, imp: 26, selfDmg: 1 };
+const STRIKE_WARN = 2.4;
+
 export class Combat {
   constructor(world, terrain) {
     this.world = world;
@@ -23,6 +27,9 @@ export class Combat {
     this.enabled = true;          // defenses on/off (Free Ski)
     this.proj = [];
     this.wells = [];
+    this.strikes = [];
+    this.overcast = false;        // campaign turns this on
+    this.strikeT = 8;
     this.ev = [];
     this.time = 0;
     this.actors = [];
@@ -352,6 +359,7 @@ export class Combat {
 
     this.updateDefenses(dt);
     this.updateWells(dt);
+    this.updateStrikes(dt);
     this.updateProjectiles(dt);
     const out = this.ev;
     this.ev = [];
@@ -485,6 +493,42 @@ export class Combat {
       this.emit({ type: 'enemyFire', kind: 'turret', x: hx, y: hy, z: hz });
       t.cool = 1.7 + Math.random() * 0.5;
     }
+  }
+
+  // Telegraphed strikes from the overcast. Aimed where someone is heading.
+  updateStrikes(dt) {
+    if (this.overcast) {
+      this.strikeT -= dt;
+      if (this.strikeT <= 0) {
+        this.strikeT = 5 + Math.random() * 5;
+        const live = this.actors.filter((a) => !a.dead);
+        if (live.length) {
+          const a = live[Math.floor(Math.random() * live.length)];
+          const p = a.p.pos, v = a.p.vel;
+          const ang = Math.random() * Math.PI * 2, off = 4 + Math.random() * 10;
+          const x = p.x + v.x * 1.2 + Math.cos(ang) * off, z = p.z + v.z * 1.2 + Math.sin(ang) * off;
+          const nearSpawn = this.stations.some((s) => Math.hypot(s.x - x, s.z - z) < 30);
+          if (!nearSpawn) {
+            const ground = this.terrain.height(x, z);
+            const y = a.p.grounded && p.y > ground + 2 ? p.y : ground; // land on roofs too
+            const s = { x, y, z, t: 0, warn: STRIKE_WARN, r: OVERCAST_STRIKE.splash };
+            this.strikes.push(s);
+            this.emit({ type: 'strikeWarn', strike: s, x, y, z });
+          }
+        }
+      }
+    }
+    const keep = [];
+    for (const s of this.strikes) {
+      s.t += dt;
+      if (s.t >= s.warn) {
+        this.explode(s.x, s.y + 0.5, s.z, OVERCAST_STRIKE, 'overcast', null, null);
+        this.emit({ type: 'strike', x: s.x, y: s.y, z: s.z });
+        continue;
+      }
+      keep.push(s);
+    }
+    this.strikes = keep;
   }
 
   // Gravity wells pull every actor (you too — use it to slingshot) and bend projectiles.

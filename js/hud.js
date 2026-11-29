@@ -47,6 +47,10 @@ export class Hud {
     this.dmgYaw = -(a - look);
     this.dmgT = 0.8;
   }
+  danger(on) {
+    const el = this.dangerEl || (this.dangerEl = document.getElementById('danger'));
+    if (el) el.classList.toggle('show', on);
+  }
   toast(text, secs = 1.4) {
     this.el.toast.textContent = text;
     this.el.toast.className = 'show';
