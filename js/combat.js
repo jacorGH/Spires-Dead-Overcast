@@ -11,6 +11,8 @@ import { GRAV_BLAST, GLAIVE_BURST, CLASSES, BEACON } from './loadout.js';
 
 export const ENEMY_WEAPONS = {
   plasma: { id: 'plasma', color: 0xff9a3c, speed: 72, inherit: 0, grav: 0, radius: 0.45, life: 3.5, splash: 5, dmg: 15, imp: 11, explodeOnExpire: false },
+  // Engineer sentry: a fast cyan dart with a little splash.
+  sentry: { id: 'sentry', color: 0x8fe9ff, speed: 150, inherit: 0, grav: 0, radius: 0.35, hitRadius: 0.8, life: 1.4, splash: 3.5, dmg: 18, imp: 7, explodeOnExpire: false },
   edisc: { id: 'edisc', color: 0xff5a5a, speed: 56, inherit: 0, grav: 0, radius: 0.35, life: 4, splash: 6.5, dmg: 17, imp: 14, explodeOnExpire: false },
 };
 
@@ -341,18 +343,19 @@ export class Combat {
     const o = origin || { x: p.pos.x, y: p.pos.y + 1.6, z: p.pos.z };
     const d = dir || { x: -Math.sin(p.yaw) * Math.cos(p.pitch), y: Math.sin(p.pitch), z: -Math.cos(p.yaw) * Math.cos(p.pitch) };
     if (k.ability === 'skyhook') {
-      const probe = { def: { radius: 0.2 }, team: a.team, owner: a, worldOnly: true };
-      for (let s = 2; s <= 90; s += 1.5) {
-        const x = o.x + d.x * s, y = o.y + d.y * s, z = o.z + d.z * s;
-        if (this.collide(probe, x, y, z)) {
-          a.hook = { x, y, z, t: 0 };
-          lo.abilityCool = k.cooldown;
-          this.emit({ type: 'hook', actor: a, x, y, z, human: a.human, by: a.id });
-          return true;
-        }
-      }
-      say('NOTHING TO HOOK');
-      return false;
+      const hit = this.hookProbe(o, d, k.hookRange, a);
+      if (!hit) { say(`NOTHING TO HOOK WITHIN ${k.hookRange} m`); return false; }
+      const { x, y, z } = hit;
+      a.hook = { x, y, z, t: 0 };
+      lo.abilityCool = k.cooldown;
+      // Yank: pop off the ground and get an instant tug toward the point.
+      const dx = x - p.pos.x, dy = y - (p.pos.y + 1), dz = z - p.pos.z, dd = Math.hypot(dx, dy, dz) || 1;
+      const tug = 14;
+      p.vel.x += (dx / dd) * tug; p.vel.y += (dy / dd) * tug + 5; p.vel.z += (dz / dd) * tug;
+      if (p.grounded) p.pos.y += 0.15;
+      p.grounded = false; p.noStick = 0.3;
+      this.emit({ type: 'hook', actor: a, x, y, z, human: a.human, by: a.id });
+      return true;
     }
     if (k.ability === 'beacon') {
       const v = p.vel;
@@ -363,6 +366,22 @@ export class Combat {
     }
     if (k.ability === 'deploy') return this.deploy(a);
     return false;
+  }
+
+  // Where a grapple fired from o along d would bite (terrain, buildings, rocks), or null.
+  hookProbe(o, d, range = 140, a = null) {
+    const probe = { def: { radius: 0.2 }, team: a ? a.team : null, owner: a, worldOnly: true };
+    let prev = 0;
+    for (let s = 2; s <= range; s += 1.5) {
+      const x = o.x + d.x * s, y = o.y + d.y * s, z = o.z + d.z * s;
+      if (this.collide(probe, x, y, z)) {
+        // Back off to just outside the surface so the hook sits on it.
+        const b = Math.max(prev, s - 0.6);
+        return { x: o.x + d.x * b, y: o.y + d.y * b, z: o.z + d.z * b, dist: b };
+      }
+      prev = s;
+    }
+    return null;
   }
 
   releaseHook(a) {
@@ -380,11 +399,23 @@ export class Combat {
       const p = a.p;
       const dx = h.x - p.pos.x, dy = h.y - (p.pos.y + 1), dz = h.z - p.pos.z;
       const d = Math.hypot(dx, dy, dz);
-      if (d < 3.5 || h.t > 1.8) { this.releaseHook(a); continue; }
-      const acc = 62;
-      p.vel.x += (dx / d) * acc * dt;
-      p.vel.y += (dy / d) * acc * dt + 12 * dt; // a little lift to beat gravity
-      p.vel.z += (dz / d) * acc * dt;
+      const ux = dx / d, uy = dy / d, uz = dz / d;
+      if (d < 4 || h.t > 3) {
+        // Arrive with a little hop so you sail over the lip of a roof or ridge.
+        if (d < 4) p.vel.y = Math.max(p.vel.y, 7);
+        this.releaseHook(a);
+        continue;
+      }
+      // Reel in hard, but cap the closing speed so it stays controllable.
+      const closing = p.vel.x * ux + p.vel.y * uy + p.vel.z * uz;
+      const acc = closing < 60 ? 95 : 20;
+      p.vel.x += ux * acc * dt;
+      p.vel.y += uy * acc * dt + 20 * dt; // cancels gravity while reeling
+      p.vel.z += uz * acc * dt;
+      // Damp sideways swing so you go where you aimed.
+      const sx = p.vel.x - ux * closing, sy = p.vel.y - uy * closing, sz = p.vel.z - uz * closing;
+      const damp = Math.min(1, dt * 2.5);
+      p.vel.x -= sx * damp; p.vel.y -= sy * damp; p.vel.z -= sz * damp;
       p.grounded = false;
       p.noStick = 0.15;
     }
@@ -667,6 +698,7 @@ export class Combat {
     }
 
     this.placeDrones(this.time);
+    this.updateSentries(dt);
     if (!this.enabled) return;
 
     for (const d of this.drones) {
@@ -684,6 +716,7 @@ export class Combat {
     }
 
     for (const t of this.turrets) {
+      if (t.small) continue;   // engineer sentries run in updateSentries
       const hx = t.x, hy = t.y + 1.4, hz = t.z;
       const k = Math.min(1, dt * 4);
       const on = t.alive && t.enabled && this.isPowered(t.group);
@@ -711,6 +744,62 @@ export class Combat {
       this.spawn(def, t.team, own, hx + a.x * 1.8, hy + a.y * 1.8, hz + a.z * 1.8, a.x * def.speed, a.y * def.speed, a.z * def.speed);
       this.emit({ type: 'enemyFire', kind: 'turret', x: hx, y: hy, z: hz, team: t.team });
       t.cool = t.small ? 1.1 + Math.random() * 0.4 : 1.7 + Math.random() * 0.5;
+    }
+  }
+
+  // Engineer sentries: always switched on (even with base defences off). They shoot
+  // enemy troopers first, then enemy drones, turrets and generators in range.
+  sentryTarget(t, hx, hy, hz) {
+    const range = 110 * this.visMul;
+    const a = this.nearestVisibleEnemy(t.team, hx, hy, hz, 110);
+    if (a) return { a, x: a.p.pos.x, y: a.p.pos.y + 0.9, z: a.p.pos.z, vx: a.p.vel.x, vy: a.p.vel.y, vz: a.p.vel.z };
+    if (!this.enabled) return null;   // base defences off: structures can't be hurt
+    let best = null, bd = range;
+    for (const s of this.targets) {
+      if (!s.alive || s.team === t.team || s.kind === 'objective' || s === t) continue;
+      const sy = s.kind === 'turret' ? s.y + 1.4 : s.y;
+      const d = Math.hypot(s.x - hx, sy - hy, s.z - hz);
+      if (d < bd && this.los(hx, hy, hz, s.x, sy, s.z)) { bd = d; best = { s, x: s.x, y: sy, z: s.z, vx: s.vx || 0, vy: 0, vz: s.vz || 0 }; }
+    }
+    return best;
+  }
+
+  updateSentries(dt) {
+    for (const t of this.turrets) {
+      if (!t.small) continue;
+      const hx = t.x, hy = t.y + 1.4, hz = t.z;
+      const k = Math.min(1, dt * 5);
+      t.scan = (t.scan || 0) - dt;
+      if (!t.alive) { t.tgt = null; continue; }
+      if (t.scan <= 0) { t.scan = 0.25; t.tgt = this.sentryTarget(t, hx, hy, hz); }
+      let g = t.tgt;
+      if (g && g.a && g.a.dead) g = t.tgt = null;
+      if (g && g.s && !g.s.alive) g = t.tgt = null;
+      if (!g) { t.yaw += dt * 0.6; t.pitch += (0 - t.pitch) * k; continue; }   // idle sweep
+      // Track live positions.
+      if (g.a) { const P = g.a.p; g.x = P.pos.x; g.y = P.pos.y + 0.9; g.z = P.pos.z; g.vx = P.vel.x; g.vy = P.vel.y; g.vz = P.vel.z; }
+      else if (g.s.kind === 'drone') { g.x = g.s.x; g.y = g.s.y; g.z = g.s.z; g.vx = g.s.vx || 0; g.vz = g.s.vz || 0; }
+      const def = ENEMY_WEAPONS.sentry;
+      const dist = Math.hypot(g.x - hx, g.y - hy, g.z - hz);
+      let dir;
+      if (g.a) dir = this.aimAt(hx, hy, hz, def, g.a, 0.4 + dist * 0.008);
+      else {
+        const tt = dist / def.speed;
+        const ax = g.x + g.vx * tt, ay = g.y, az = g.z + g.vz * tt;
+        const L = Math.hypot(ax - hx, ay - hy, az - hz) || 1;
+        dir = { x: (ax - hx) / L, y: (ay - hy) / L, z: (az - hz) / L };
+      }
+      const tyaw = Math.atan2(dir.x, dir.z);
+      const tpitch = Math.asin(Math.max(-1, Math.min(1, dir.y)));
+      let dy = tyaw - t.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+      t.yaw += dy * k; t.pitch += (tpitch - t.pitch) * k;
+      t.cool -= dt;
+      if (t.cool > 0 || Math.abs(dy) > 0.35) continue;
+      const dx = dir.x, dyv = dir.y, dz = dir.z;
+      const own = t.owner && !t.owner.dead ? t.owner : null;   // the engineer gets the kill
+      this.spawn(def, t.team, own, hx + dx * 1.8, hy + dyv * 1.8, hz + dz * 1.8, dx * def.speed, dyv * def.speed, dz * def.speed);
+      this.emit({ type: 'enemyFire', kind: 'turret', x: hx, y: hy, z: hz, team: t.team, sentry: true });
+      t.cool = 0.55 + Math.random() * 0.2;
     }
   }
 

@@ -363,6 +363,7 @@ function updateCamera(dt) {
 
 // ---------------------------------------------------------------- shooting
 const _abDir = new THREE.Vector3();
+let hookHintT = 0;
 const _aim = new THREE.Vector3(), _org = new THREE.Vector3(), _dir = new THREE.Vector3();
 function fireWeapon(charge = 1) {
   const cp = Math.cos(player.pitch);
@@ -921,6 +922,20 @@ function frame(now) {
   hud.update(dt, player, match ? null : game, camera, THREE, combat, lo);
   if (match) hud.rush(dt, match, camera, THREE);
   hud.lead(camera, THREE, combat, player, lo);
+  // Scout: probe the Skyhook a few times a second so the crosshair says if it will bite.
+  hookHintT -= dt;
+  if (hookHintT <= 0) {
+    hookHintT = 0.1;
+    const k = CLASSES[lo.cls];
+    if (k.ability === 'skyhook' && !combat.dead && running) {
+      if (me.hook) hud.hookHint('RELEASE: tap SKYHOOK', true);
+      else {
+        const f = camera.getWorldDirection(_abDir);
+        const h = combat.hookProbe(camera.position, f, k.hookRange, me);
+        hud.hookHint(h ? `HOOK ${Math.round(h.dist)} m` : 'OUT OF RANGE', !!h);
+      }
+    } else hud.hookHint(null);
+  }
   sound.update(player, player.grounded);
 
   renderer.render(scene, camera);

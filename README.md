@@ -58,13 +58,13 @@ Bad Company 2's Rush mode on a Tribes map. Open the menu and choose a mission, o
 
 ## v0.7: classes, weather, lead indicator, multiplayer
 - **Classes** (pick at a supply station; the **ABILITY** button uses it, F / B on keyboard / controller):
-  - **Scout** 75 hp, fastest run and jets. **Skyhook:** fires a grapple up to 90 m and reels you in. Tap again to let go.
+  - **Scout** 75 hp, fastest run and jets. **Skyhook:** fires a grapple up to 140 m that yanks you to the spot, with a hop at the end to clear roof edges and ridges. Under the crosshair it says `HOOK 64 m` (cyan) when it will bite, or `OUT OF RANGE`. Tap again to let go early.
   - **Assault** 100 hp. **Shield:** toggle; damage drains energy instead of health.
-  - **Engineer** 100 hp. **Deploy:** first a **Sentry Turret** (shoots enemies within 110 m; you get its kills), then an **Ammo Crate** that heals and reloads your whole team, bots included. After that, Deploy moves the turret. 5 s cooldown, flat ground only.
+  - **Engineer** 100 hp. **Deploy:** first a **Sentry Turret** (fast cyan darts at enemy troopers within 110 m, and at enemy drones, turrets and generators when there are none; always on, even with base defenses off; you get its kills), then an **Ammo Crate** that heals and reloads your whole team, bots included. After that, Deploy moves the turret. 5 s cooldown, flat ground only.
   - **Heavy** 160 hp, slow, takes 40% less knockback. **Strike Beacon:** throw it and an orange Overcast strike lands there. Watch your own footing. 25 s cooldown.
   - Bots pick classes too: bot engineers build near objectives, bot heavies throw beacons, scouts hook up towers.
 - **Weather** (menu picker; Flag Run remembers it, each mission has its own): **Clear**, **Dead Overcast** (light rain, sheet lightning, the only weather with Overcast strikes), **Snowstorm** (flurries, a crosswind that pushes you while airborne, snow to the valley floor, bots and turrets see about half as far), **Valley Fog** (thick fog; bots see under half as far), **Dusk** (low warm sun, violet sky). `?w=snow` in the URL works too.
-- **Lead indicator:** a small gold diamond near the enemy closest to your crosshair shows where to aim so the shot meets them. It accounts for projectile speed, the crossbow's draw, the speed you pass to the shot, their movement and drop. It lights up when your crosshair is on it. No diamond for the Lightning Rifle, Glaive or Gravity Cannon, which land where you aim.
+- **Lead indicator:** a gold diamond, joined by a thin line to the enemy closest to your crosshair (troopers, and the patrol drones in Flag Run), shows where to aim so the shot meets them. It accounts for projectile speed, the crossbow's draw, the speed you pass to the shot, their movement and drop. It lights up when your crosshair is on it. No diamond for the Lightning Rifle, Glaive or Gravity Cannon, which land where you aim.
 - **Multiplayer (campaign missions):** open a mission, pause, type a call sign, choose **Co-op vs bots** or **Versus**, and tap **INVITE FRIENDS**. The share sheet opens with a link (or tap **TEXT IT** / Copy). Friends tap the link, the game loads the same mission and weather, and they take over a bot's trooper. Up to 12 troopers in total, and bots fill the rest. If a friend leaves, a bot takes their trooper back. If the host leaves, the match ends.
   - The host's phone runs the match and must keep the app open. The game keeps running for friends while the host is in the menu.
   - Each friend's phone runs its own movement, so skiing feels the same as solo. Shots and abilities are requests the host carries out. Knockback, pulls and drains come back as corrections.
@@ -89,6 +89,7 @@ js/world.js           bases, kicker ramps, midfield gate, rocks, trees, collider
 js/physics.js         run / ski / jump / jet + collision (pure JS, no Three)
 js/game.js            flag run timer, best time, ghost recording
 js/loadout.js         weapons, classes, mods (tune damage/splash/knockback here)
+js/lead.js            lead-indicator math
 js/weather.js         weather presets (look + visibility, wind, strikes)
 js/combat.js          projectiles, splash, health, stations, turrets/gens/drones
 js/loadoutUI.js       supply station menu

@@ -2,6 +2,7 @@
 
 import { fmtTime } from './game.js';
 import { PACKS, CLASSES } from './loadout.js';
+import { computeLead } from './lead.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -263,71 +264,51 @@ export class Hud {
     e.wpLabel.textContent = label;
   }
 
-  // Lead indicator: a small diamond where to aim so your shot meets the enemy
-  // nearest your crosshair. Uses the projectile's speed (and draw, for the
-  // crossbow), the velocity it inherits from you, the target's velocity and drop.
-  // Hitscan, spiral and black-hole weapons land where you aim, so no diamond.
+  // Lead indicator: a gold diamond where to aim so your shot meets the enemy
+  // nearest your crosshair, joined to them by a thin line (math in lead.js).
   lead(camera, THREE, combat, player, lo) {
     if (!this.leadEl) {
-      this.leadEl = document.createElement('div');
-      this.leadEl.id = 'lead';
-      document.getElementById('hud').appendChild(this.leadEl);
+      const hud = document.getElementById('hud');
+      this.leadLine = document.createElement('div'); this.leadLine.id = 'lead-line';
+      this.leadEl = document.createElement('div'); this.leadEl.id = 'lead';
+      hud.appendChild(this.leadLine); hud.appendChild(this.leadEl);
       this._lv = new THREE.Vector3(); this._lf = new THREE.Vector3(); this._lt = new THREE.Vector3();
     }
-    const el = this.leadEl, w = lo.weapon;
-    const hide = () => { if (el.style.display !== 'none') el.style.display = 'none'; };
-    if (!combat || combat.dead || w.hitscan || w.spiral || w.well || !w.speed) return hide();
-    let speed = w.speed;
-    if (w.charge) {
-      const c = lo.charging ? Math.min(1, lo.charge / w.charge) : 1;
-      const mul = w.chargeMin + (1 - w.chargeMin) * c;
-      speed = w.speed * (0.55 + 0.45 * mul);
-    }
+    const el = this.leadEl, line = this.leadLine;
+    const hide = () => { if (el.style.display !== 'none') { el.style.display = 'none'; line.style.display = 'none'; } };
+    if (!combat || combat.dead) return hide();
     const cam = camera.position, fwd = camera.getWorldDirection(this._lf);
-    const range = (w.botRange || 150) * 1.4 * (combat.visMul || 1);
-    // Pick the living enemy closest to the crosshair, inside a cone.
-    let best = null, bestA = 0.22;
-    for (const a of combat.actors) {
-      if (a.dead || a.human || a.team === combat.human.team) continue;
-      const p = a.p.pos;
-      const dx = p.x - cam.x, dy = p.y + 0.9 - cam.y, dz = p.z - cam.z;
-      const d = Math.hypot(dx, dy, dz);
-      if (d > range || d < 4) continue;
-      const ang = Math.acos(Math.min(1, (dx * fwd.x + dy * fwd.y + dz * fwd.z) / d));
-      if (ang < bestA && combat.los(cam.x, cam.y, cam.z, p.x, p.y + 0.9, p.z)) { bestA = ang; best = a; }
-    }
-    if (!best) return hide();
-    // Solve |R + V t| = speed * t, with R = target - shooter and V = target vel - inherited vel.
-    const tp = best.p.pos, tv = best.p.vel, sv = player.vel, inh = w.inherit || 0;
-    const rx = tp.x - cam.x, ry = tp.y + 0.9 - cam.y, rz = tp.z - cam.z;
-    const vx = tv.x - sv.x * inh, vy = tv.y - sv.y * inh, vz = tv.z - sv.z * inh;
-    const A = vx * vx + vy * vy + vz * vz - speed * speed;
-    const B = 2 * (rx * vx + ry * vy + rz * vz);
-    const Cc = rx * rx + ry * ry + rz * rz;
-    let t;
-    if (Math.abs(A) < 1e-6) t = -Cc / B;
-    else {
-      const disc = B * B - 4 * A * Cc;
-      if (disc < 0) return hide();
-      const q = Math.sqrt(disc);
-      const t1 = (-B - q) / (2 * A), t2 = (-B + q) / (2 * A);
-      t = Math.min(t1, t2) > 0 ? Math.min(t1, t2) : Math.max(t1, t2);
-    }
-    if (!(t > 0) || t > 4) return hide();
-    const drop = 0.5 * (w.grav || 0) * t * t;
-    const v = this._lv.set(cam.x + rx + vx * t, cam.y + ry + vy * t + drop, cam.z + rz + vz * t).project(camera);
-    if (v.z > 1) return hide();
+    const L = computeLead(combat, cam, fwd, player.vel, lo.weapon, lo);
+    if (!L) return hide();
+    const v = this._lv.set(L.x, L.y, L.z).project(camera);
+    const tt = this._lt.set(L.target.x, L.target.y, L.target.z).project(camera);
+    if (v.z > 1 || tt.z > 1) return hide();
     const W = window.innerWidth, H = window.innerHeight;
     const sx = (v.x * 0.5 + 0.5) * W, sy = (-v.y * 0.5 + 0.5) * H;
-    // Skip it when the lead is basically on the target (slow or close targets).
-    const tt = this._lt.set(tp.x, tp.y + 0.9, tp.z).project(camera);
-    const off = Math.hypot(sx - (tt.x * 0.5 + 0.5) * W, sy - (-tt.y * 0.5 + 0.5) * H);
-    if (off < 6) return hide();
+    const tx = (tt.x * 0.5 + 0.5) * W, ty = (-tt.y * 0.5 + 0.5) * H;
     el.style.display = 'block';
     el.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px) rotate(45deg)`;
-    // Brighter when your crosshair is on the lead point.
-    const onIt = Math.hypot(sx - W / 2, sy - H / 2) < 14;
-    el.classList.toggle('hot', onIt);
+    el.classList.toggle('hot', Math.hypot(sx - W / 2, sy - H / 2) < 16);
+    // Connector from the target to the lead point.
+    const len = Math.hypot(sx - tx, sy - ty);
+    if (len > 12) {
+      line.style.display = 'block';
+      line.style.width = `${(len - 10).toFixed(1)}px`;
+      line.style.transform = `translate(${tx.toFixed(1)}px, ${ty.toFixed(1)}px) rotate(${Math.atan2(sy - ty, sx - tx)}rad)`;
+    } else line.style.display = 'none';
+  }
+
+  // Scout: shows at the crosshair whether a Skyhook would bite, and how far.
+  hookHint(text, ok) {
+    if (!this.hookEl) {
+      this.hookEl = document.createElement('div'); this.hookEl.id = 'hookhint';
+      document.getElementById('hud').appendChild(this.hookEl);
+    }
+    const el = this.hookEl;
+    if (!text) { if (el.style.display !== 'none') el.style.display = 'none'; return; }
+    el.style.display = 'block';
+    if (el.textContent !== text) el.textContent = text;
+    el.classList.toggle('ok', !!ok);
   }
 
   // Little chevrons over every bot so you can read the fight on a phone screen.

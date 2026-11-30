@@ -57,8 +57,8 @@ export const GRAV_BLAST = { id: 'gravblast', splash: 12, dmg: 45, imp: 30, selfD
 export const CLASSES = {
   scout: {
     id: 'scout', name: 'Scout', hp: 75, run: 1.15, jet: 1.15, energy: 120, regen: 1.25, kb: 1.1,
-    ability: 'skyhook', abilityName: 'SKYHOOK', cooldown: 2.5,
-    desc: 'Light and fast with the strongest jets. SKYHOOK fires a grapple up to 90 m and reels you in; tap again to let go.',
+    ability: 'skyhook', abilityName: 'SKYHOOK', cooldown: 2.5, hookRange: 140,
+    desc: 'Light and fast with the strongest jets. SKYHOOK fires a grapple up to 140 m that yanks you to the spot; tap again to let go early. Aim at a roof, tower or ridge.',
   },
   assault: {
     id: 'assault', name: 'Assault', hp: 100, run: 1, jet: 1, energy: 100, regen: 1, kb: 1,

@@ -21,7 +21,11 @@ const basic = (color, extra = {}) => new THREE.MeshBasicMaterial({ color, ...ext
 // ---------------------------------------------------------------- projectiles
 function makeProjectile(id) {
   const g = new THREE.Group();
-  if (id === 'edisc') {
+  if (id === 'sentry') {
+    const core = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 1.3), basic(0xffffff));
+    const glow = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.36, 1.6), basic(0x8fe9ff, { transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }));
+    g.add(core, glow);
+  } else if (id === 'edisc') {
     const body = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.12, 14), toonMaterial({ color: 0xdfe6ef }));
     const core = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.2, 10), basic(0xff5a5a));
     const rim = new THREE.Mesh(new THREE.TorusGeometry(0.47, 0.06, 4, 18).rotateX(Math.PI / 2), basic(0xff5a5a));
@@ -517,19 +521,24 @@ export class CombatView {
     if (!this.ropes) this.ropes = new Map();
     for (const a of this.combat.actors) {
       let r = this.ropes.get(a);
-      if (!a.hook) { if (r) r.visible = false; continue; }
+      if (!a.hook) { if (r) { r.visible = false; r.userData.claw.visible = false; } continue; }
       if (!r) {
-        r = new THREE.Mesh(this.boltGeo, basic(0xdffbff));
-        this.scene.add(r);
+        r = new THREE.Mesh(this.boltGeo, basic(0x8fe9ff));
+        const claw = new THREE.Mesh(new THREE.OctahedronGeometry(0.45, 0), basic(0xffffff));
+        r.userData.claw = claw;
+        this.scene.add(r, claw);
         this.ropes.set(a, r);
       }
+      r.userData.claw.visible = true;
+      r.userData.claw.position.set(a.hook.x, a.hook.y, a.hook.z);
+      r.userData.claw.rotation.y += 0.2;
       const p = a.p.pos, h = a.hook;
       const sx = p.x + Math.cos(a.p.yaw) * 0.4, sy = p.y + 1.3, sz = p.z - Math.sin(a.p.yaw) * 0.4;
       const len = Math.hypot(h.x - sx, h.y - sy, h.z - sz);
       r.visible = true;
       r.position.set((sx + h.x) / 2, (sy + h.y) / 2, (sz + h.z) / 2);
       r.lookAt(h.x, h.y, h.z);
-      r.scale.set(0.06, 0.06, len);
+      r.scale.set(0.1, 0.1, len);
     }
   }
 
@@ -635,7 +644,7 @@ export class CombatView {
   // ---------- events -> FX ----------
   boom(x, y, z, r, weapon) {
     const e = this.explosions[this.expI++ % this.explosions.length];
-    const tint = weapon === 'overcast' ? 0xff3b30 : weapon === 'thunder' ? 0xb8c4ff : weapon === 'glaive' ? 0xffb347 : weapon === 'xbow' ? 0x7fe6ff : weapon === 'plasma' ? 0xff7a2a : weapon === 'edisc' ? 0xff5a5a : weapon === 'grav' || weapon === 'gravblast' ? 0xb072ff : null;
+    const tint = weapon === 'overcast' ? 0xff3b30 : weapon === 'thunder' ? 0xb8c4ff : weapon === 'glaive' ? 0xffb347 : weapon === 'xbow' ? 0x7fe6ff : weapon === 'plasma' ? 0xff7a2a : weapon === 'sentry' ? 0x8fe9ff : weapon === 'edisc' ? 0xff5a5a : weapon === 'grav' || weapon === 'gravblast' ? 0xb072ff : null;
     e.start(x, y, z, r, tint);
     const n = Math.min(26, 6 + Math.floor(r * 1.6));
     const { dust, jet } = this.fx;
