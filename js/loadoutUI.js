@@ -69,10 +69,10 @@ export class LoadoutUI {
       const p = PACKS[id];
       const b = document.createElement('button');
       b.className = `chip ${this.pack === id ? 'on' : ''}`;
-      b.innerHTML = `<b>${p.name}</b>`;
+      b.innerHTML = `<b>${p.name}</b><small>${p.active ? 'PACK button' : 'always on'}</small>`;
       b.addEventListener('click', () => {
         this.pack = this.pack === id ? null : id;
-        this.desc.textContent = this.pack ? p.desc : 'No mod equipped.';
+        this.desc.textContent = this.pack ? p.desc : 'No pack equipped.';
         this.render();
       });
       this.pEl.appendChild(b);

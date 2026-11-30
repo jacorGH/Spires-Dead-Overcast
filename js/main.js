@@ -482,7 +482,7 @@ function handleCombatEvent(e) {
       sound.sfx('station');
       hud.toast(matchMedia('(pointer: fine)').matches ? 'RESUPPLIED · press I to change gear' : 'RESUPPLIED · tap GEAR to change loadout', 2);
       break;
-    case 'deploy': sound.sfx('deploy'); hud.toast('SUPPLY STATION DEPLOYED'); break;
+    case 'deploy': if (e.human) { sound.sfx('deploy'); hud.toast(e.moved ? 'SUPPLY STATION MOVED' : 'SUPPLY STATION DEPLOYED — step on it to resupply or change gear', 2); } break;
     case 'msg': hud.toast(e.text); break;
     case 'respawned': camY = null; hud.toast('REDEPLOYED'); break;
     case 'empty': sound.sfx('empty'); hud.toast('OUT OF AMMO — swap or resupply', 1.2); break;
@@ -805,6 +805,10 @@ function frame(now) {
     }
     if (inp.next) { lo.cycle(1); sound.sfx('swap'); }
     if (inp.select >= 0) { lo.select(inp.select); sound.sfx('swap'); }
+    if (inp.item) {
+      if (match && match.isClient) match.usePack();
+      else combat.usePack(me);
+    }
     if (inp.pack) {
       // Abilities aim where you look (Skyhook, Beacon).
       const cp = camera.position, f = camera.getWorldDirection(_abDir);

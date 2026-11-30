@@ -204,6 +204,9 @@ html, body {
 #touch button.small { width: 52px; height: 52px; border-radius: 14px; font-size: 12px; }
 #btn-wpn { right: calc(232px + var(--sr)); bottom: calc(140px + var(--sb)); }
 #btn-pack { right: calc(172px + var(--sr)); bottom: calc(140px + var(--sb)); }
+#btn-item { right: calc(292px + var(--sr)); bottom: calc(140px + var(--sb)); background: rgba(242, 193, 78, 0.9) !important; }
+#btn-item.hidden { display: none !important; }
+#btn-item.cooling { opacity: 0.55; }
 #btn-pack.on { background: rgba(143, 233, 255, 0.95) !important; }
 #btn-loadout {
   display: none !important; left: 50%; bottom: calc(96px + var(--sb)); transform: translateX(-50%);
@@ -217,7 +220,7 @@ html, body {
   position: static; width: 40px; height: 40px; border-radius: 12px; font-size: 12px; box-shadow: 0 3px 0 var(--ink);
 }
 @media (pointer: fine) {
-  #btn-jet, #btn-jump, #btn-ski, #btn-fire, #btn-wpn, #btn-pack { display: none; }
+  #btn-jet, #btn-jump, #btn-ski, #btn-fire, #btn-wpn, #btn-pack, #btn-item { display: none !important; }
 }
 
 /* ---------- menu ---------- */

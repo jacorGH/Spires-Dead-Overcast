@@ -146,7 +146,7 @@ export class CombatView {
     this.buildGens();
     this.buildDrones();
     this.stationMeshes = combat.stations.map((s) => this.makeStation(s, 0x2f7bf6));
-    this.deployedMesh = null;
+    this.deployedMeshes = new Map();   // station object -> mesh
     this.buildViewmodels();
     this.actorModels = new Map();
     this.boltGeo = new THREE.BoxGeometry(1, 1, 1);
@@ -509,6 +509,20 @@ export class CombatView {
     for (let i = have; i < c.crates.length; i++) this.makeCrate(c.crates[i]);
   }
 
+  // One gold-trimmed station mesh per dropped Supply Station, following moves.
+  syncDeployed() {
+    const list = this.combat.deployedList || [];
+    for (const [s, m] of this.deployedMeshes) {
+      if (!list.includes(s)) { this.scene.remove(m); this.deployedMeshes.delete(s); }
+    }
+    for (const s of list) {
+      let m = this.deployedMeshes.get(s);
+      if (!m) { m = this.makeStation(s, 0xf2c14e); this.deployedMeshes.set(s, m); }
+      m.position.set(s.x, s.y, s.z);
+      m.rotation.y = s.yaw || 0;
+    }
+  }
+
   deployPuff(o) {
     for (let i = 0; i < 14; i++) {
       const a = (i / 14) * Math.PI * 2;
@@ -722,8 +736,7 @@ export class CombatView {
       case 'kill': this.boom(e.x, e.y, e.z, e.kind === 'gen' ? 14 : 9, null); break;
       case 'death': this.boom(e.x, e.y, e.z, 8, 'plasma'); break;
       case 'deploy': {
-        if (this.deployedMesh) this.scene.remove(this.deployedMesh);
-        this.deployedMesh = this.makeStation(this.combat.deployed, 0xf2c14e);
+        this.syncDeployed();
         for (let i = 0; i < 18; i++) {
           const a = (i / 18) * Math.PI * 2;
           this.fx.dust.spawn(e.x, e.y + 0.3, e.z, Math.cos(a) * 6, 1.5, Math.sin(a) * 6, 0.6, 0.6, 1.4, this.C.dust, 0.8, 3, 2);
@@ -798,7 +811,8 @@ export class CombatView {
       v.ringG.rotation.y = t * 3;
       v.g.rotation.z = Math.sin(t * 2 + i) * 0.15;
     });
-    for (const s of [...this.stationMeshes, this.deployedMesh]) {
+    this.syncDeployed();
+    for (const s of [...this.stationMeshes, ...this.deployedMeshes.values()]) {
       if (!s) continue;
       const h = s.userData.holo;
       h.rotation.y = t * 2;

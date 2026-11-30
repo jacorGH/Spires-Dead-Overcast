@@ -7,7 +7,7 @@
 // update() for FX/HUD; "human-centric" events (hurt, death, hit, kill) are
 // only emitted for things that involve the human.
 
-import { GRAV_BLAST, GLAIVE_BURST, CLASSES, BEACON } from './loadout.js';
+import { GRAV_BLAST, GLAIVE_BURST, CLASSES, BEACON, PACKS } from './loadout.js';
 
 export const ENEMY_WEAPONS = {
   plasma: { id: 'plasma', color: 0xff9a3c, speed: 72, inherit: 0, grav: 0, radius: 0.45, life: 3.5, splash: 5, dmg: 15, imp: 11, explodeOnExpire: false },
@@ -37,7 +37,7 @@ export class Combat {
     this.time = 0;
     this.actors = [];
     this.human = null;
-    this.deployed = null;
+    this.deployedList = [];       // supply stations troopers dropped (one each)
     this.crates = [];             // engineer ammo crates
     this.nid = 0;                 // network ids for projectiles, wells, strikes, clouds
     this.visMul = 1;              // weather: how far bots and turrets can see
@@ -92,7 +92,8 @@ export class Combat {
   get deaths() { return this.human.deaths; }
   get onStation() { return this.human.onStation; }
   get powered() { return this.isPowered('red'); }
-  get allStations() { return this.deployed ? [...this.stations, this.deployed] : this.stations; }
+  get allStations() { return this.deployedList.length ? [...this.stations, ...this.deployedList] : this.stations; }
+  get deployed() { return this.deployedList.find((s) => s.owner === this.human) || null; }
 
   isPowered(group) {
     if (!group) return true;
@@ -473,8 +474,40 @@ export class Combat {
     }
   }
 
-  // Back-compat for older callers.
-  usePack(a) { return this.useAbility(a); }
+  // ---------------------------------------------------------------- packs (PACK button)
+  usePack(a) {
+    if (a.dead) return false;
+    const pk = a.lo.pack;
+    if (pk !== 'station') {
+      this.emitTo(a, { type: 'msg', text: pk ? 'YOUR PACK IS PASSIVE — it is always on' : 'NO PACK EQUIPPED' });
+      return false;
+    }
+    if (a.lo.packCool > 0) { this.emitTo(a, { type: 'msg', text: `STATION READY IN ${Math.ceil(a.lo.packCool)}s` }); return false; }
+    return this.deployStation(a);
+  }
+
+  deployStation(a) {
+    const player = a.p, p = player.pos;
+    if (!player.grounded || player.gn.y < 0.8 || player.hSpeed > 15) {
+      this.emitTo(a, { type: 'msg', text: 'DEPLOY ON FLAT GROUND' });
+      return false;
+    }
+    const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw);
+    const x = p.x + fx * 2.6, z = p.z + fz * 2.6;
+    const onTerrain = Math.abs(p.y - this.terrain.height(p.x, p.z)) < 0.4;
+    const y = onTerrain ? this.terrain.height(x, z) : p.y;
+    if (Math.abs(y - p.y) > 1.5) { this.emitTo(a, { type: 'msg', text: 'TOO STEEP TO DEPLOY' }); return false; }
+    const nearSpawn = this.stations.some((s) => Math.hypot(s.x - x, s.z - z) < 12);
+    if (nearSpawn) { this.emitTo(a, { type: 'msg', text: 'TOO CLOSE TO A STATION' }); return false; }
+    let s = this.deployedList.find((d) => d.owner === a);
+    const moved = !!s;
+    if (!s) { s = { owner: a, team: a.team, fixed: false }; this.deployedList.push(s); }
+    Object.assign(s, { x, y, z, yaw: player.yaw });
+    a.onStation = null;
+    a.lo.packCool = PACKS.station.cooldown;
+    this.emit({ type: 'deploy', station: s, x, y, z, moved, human: a.human, by: a.id });
+    return true;
+  }
 
   // ---------------------------------------------------------------- damage
   hurt(a, dmg, sx, sy, sz, attacker = null, def = null, direct = false) {
@@ -601,7 +634,10 @@ export class Combat {
       }
     }
     for (const a of this.actors) if ((a.human || a.remote) && !a.dead) this.updateStations(a);
-    for (const a of this.actors) a.lo.abilityCool = Math.max(0, (a.lo.abilityCool || 0) - dt);
+    for (const a of this.actors) {
+      a.lo.abilityCool = Math.max(0, (a.lo.abilityCool || 0) - dt);
+      a.lo.packCool = Math.max(0, (a.lo.packCool || 0) - dt);
+    }
     this.updateHooks(dt);
     this.updateCrates(dt);
 

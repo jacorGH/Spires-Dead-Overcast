@@ -15,7 +15,7 @@ export class Input {
     this.lookDX = 0; this.lookDY = 0;
     // edges
     this.jumpEdge = false; this.viewEdge = false; this.resetEdge = false; this.pauseEdge = false;
-    this.tFire = false; this.nextEdge = false; this.packEdge = false; this.loadoutEdge = false; this.selIdx = -1;
+    this.tFire = false; this.nextEdge = false; this.packEdge = false; this.itemEdge = false; this.loadoutEdge = false; this.selIdx = -1;
     // keyboard / mouse
     this.keys = new Set();
     this.mouseJet = false;
@@ -112,6 +112,7 @@ export class Input {
       case 'fire': this.tFire = down; break;
       case 'wpn': if (down) this.nextEdge = true; break;
       case 'pack': if (down) this.packEdge = true; break;
+      case 'item': if (down) this.itemEdge = true; break;
       case 'loadout': if (down) this.loadoutEdge = true; break;
       case 'jump': this.tJumpHeld = down; if (down) this.jumpEdge = true; break;
       case 'ski': if (down) this.setSkiToggle(!this.skiToggle); break;
@@ -138,6 +139,7 @@ export class Input {
       if (e.code === 'KeyQ') this.setSkiToggle(!this.skiToggle);
       if (e.code === 'Escape' || e.code === 'KeyP') this.pauseEdge = true;
       if (e.code === 'KeyF') this.packEdge = true;
+      if (e.code === 'KeyG') this.itemEdge = true;
       if (e.code === 'KeyC' || e.code === 'Tab') { this.nextEdge = true; e.preventDefault(); }
       if (e.code === 'KeyI' || e.code === 'KeyL') this.loadoutEdge = true;
       if (e.code === 'Digit1') this.selIdx = 0;
@@ -224,9 +226,10 @@ export class Input {
       if (b(1) && !prev.b) this.packEdge = true;
       if (b(5) && !prev.rb) this.nextEdge = true;
       if (b(12) && !prev.up) this.loadoutEdge = true;
+      if (b(13) && !prev.down) this.itemEdge = true;
       if (b(8) && !prev.sel) this.resetEdge = true;
       if (b(9) && !prev.start) this.pauseEdge = true;
-      this.padPrev = { a: b(0), b: b(1), y: b(3), x: b(2), rb: b(5), up: b(12), sel: b(8), start: b(9) };
+      this.padPrev = { a: b(0), b: b(1), y: b(3), x: b(2), rb: b(5), up: b(12), down: b(13), sel: b(8), start: b(9) };
       if (b(0) || b(7) || Math.abs(ax(0)) > 0) this.usingPad = true;
       break;
     }
@@ -248,10 +251,11 @@ export class Input {
       next: this.nextEdge,
       select: this.selIdx,
       pack: this.packEdge,
+      item: this.itemEdge,
       loadout: this.loadoutEdge,
     };
     this.jumpEdge = false; this.viewEdge = false; this.resetEdge = false; this.pauseEdge = false;
-    this.nextEdge = false; this.packEdge = false; this.loadoutEdge = false; this.selIdx = -1;
+    this.nextEdge = false; this.packEdge = false; this.itemEdge = false; this.loadoutEdge = false; this.selIdx = -1;
     return out;
   }
 

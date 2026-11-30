@@ -33,8 +33,8 @@ The core loop: with **SKI** on, point downhill. Gravity pulls you along the slop
   - **Shard Repeater:** rapid crystal shards that ricochet once and hit 25% harder after the bounce.
   - **Lightning Rifle** and **Gravity Cannon** (see below).
 - **Splash knocks you around**, your own blasts included. Jump, then shoot a charged bolt at your feet for a **bolt jump**. Most projectiles carry 40% of your speed, so lead your shots while skiing.
-- **Mods** (passive, the old packs): **Energy** (bigger tank, faster recharge, stronger jets), **Repair** (heals after a few seconds without taking hits), **Ammo** (double ammo), or none. Old Shield and Deployable packs became the Assault and Engineer classes.
-- **Supply stations:** two on your roof, one by the ramp. Step on one to fully heal, reload and refill energy. Tap **GEAR** to change class, weapons and mod.
+- **Packs** (one slot, on top of your class): **Energy** (bigger tank, faster recharge, stronger jets), **Repair** (heals after a few seconds without taking hits), **Ammo** (double ammo), or the **Supply Station**: tap the gold **PACK** button (G on keyboard, D-pad down on a controller) on flat ground to drop your own station anywhere. Step on it to heal, reload and change class, weapons and pack; drop it again to move it. Teammates can use it too. The old Shield pack is now the Assault ability.
+- **Supply stations:** two on your roof, one by the ramp, plus the one you drop with the Supply Station pack. Step on one to fully heal, reload and refill energy. Tap **GEAR** to change class, weapons and pack.
 - **Red base defenses:** 3 turrets powered by 2 generators. Destroy both generators to switch the turrets off. Generators come back after 60 s and turrets after 40 s. **4 sentry drones** patrol the midfield and the red base and shoot discs at you. A direct non-chaingun hit on a drone scores a **MIDAIR!**
 - Turn off **Base defenses** in the menu for pure free skiing.
 

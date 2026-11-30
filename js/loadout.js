@@ -78,13 +78,18 @@ export const CLASSES = {
 };
 export const CLASS_ORDER = ['scout', 'assault', 'engineer', 'heavy'];
 
-// Passive mods (the old packs).
+// Packs: passive ones, plus the deployable Supply Station (its own PACK button,
+// separate from the class ability).
 export const PACKS = {
   energy: { id: 'energy', name: 'Energy Mod', short: 'ENERGY', desc: 'Bigger tank, faster recharge, stronger jets. Longer boosts.' },
   repair: { id: 'repair', name: 'Repair Mod', short: 'REPAIR', desc: 'Slowly heals you when you have not been hit for a moment.' },
   ammo: { id: 'ammo', name: 'Ammo Mod', short: 'AMMO', desc: 'Doubles the ammo you can carry.' },
+  station: {
+    id: 'station', name: 'Supply Station', short: 'STATION', active: true, cooldown: 3,
+    desc: 'Tap PACK on flat ground to drop your own supply station: heal, reload, and change class, weapons and pack on it. Drop it again to move it. Teammates can use it too.',
+  },
 };
-export const PACK_ORDER = ['energy', 'repair', 'ammo'];
+export const PACK_ORDER = ['energy', 'repair', 'ammo', 'station'];
 
 // Heavy's beacon: a thrown marker that calls a strike where it lands.
 export const BEACON = {
@@ -103,11 +108,12 @@ export class Loadout {
     if (!this.weapons.length) this.weapons = ['xbow', 'glaive', 'shard'];
     this.charge = 0;
     this.charging = false;
-    // Old saves: the shield pack became the Assault ability, the station pack became the Engineer.
+    // Old saves: the shield pack became the Assault ability.
     const oldPack = saved ? saved.pack : undefined;
-    this.cls = saved && CLASSES[saved.cls] ? saved.cls : oldPack === 'station' ? 'engineer' : 'assault';
+    this.cls = saved && CLASSES[saved.cls] ? saved.cls : 'assault';
     this.pack = oldPack === undefined ? 'energy' : PACKS[oldPack] ? oldPack : oldPack === null ? null : 'energy';
     this.abilityCool = 0;
+    this.packCool = 0;
     this.cur = 0;
     this.ammo = {};
     this.cool = 0;

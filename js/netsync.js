@@ -71,6 +71,7 @@ export class HostSync {
         break;
       }
       case 'ab': if (!a.dead) c.useAbility(a, vec(m.o), vec(m.d)); break;
+      case 'pack': c.usePack(a); break;
       case 'kit': {
         a.lo.set(m.weapons || a.lo.weapons, m.pack, m.cls);
         a.lo.applyTo(a.p);
@@ -167,7 +168,7 @@ export class HostSync {
       const Y = {
         dv: [r2(a.pendV.x), r2(a.pendV.y), r2(a.pendV.z)], de: r2(a.pendE),
         hp: Math.ceil(a.health), mh: a.maxHealth, ammo: a.lo.ammo, ab: r2(a.lo.abilityCool || 0),
-        sh: a.lo.shieldOn ? 1 : 0, os: a.onStation ? 1 : 0, k: a.kills, d: a.deaths, md: a.midairs,
+        sh: a.lo.shieldOn ? 1 : 0, pc: r2(a.lo.packCool || 0), os: a.onStation ? 1 : 0, k: a.kills, d: a.deaths, md: a.midairs,
       };
       a.pendV = { x: 0, y: 0, z: 0 }; a.pendE = 0;
       const E = [];
@@ -195,6 +196,7 @@ export class HostSync {
       d: c.drones.map((d) => [d.alive ? 1 : 0, r2(d.x), r2(d.y), r2(d.z), r2(d.vx), r2(d.vz)]),
       o: c.objectives.map((o) => [o.alive ? 1 : 0, Math.ceil(o.hp), o.armed ? 1 : 0, r2(o.armT), r2(o.det), r2(o.disarmT), o.done ? 1 : 0, o.enabled ? 1 : 0]),
       c: c.crates.map((k) => [r2(k.x), r2(k.y), r2(k.z), k.team, r3(k.yaw || 0)]),
+      ds: c.deployedList.map((s) => [s.owner ? s.owner.id : -1, r2(s.x), r2(s.y), r2(s.z), s.team, r3(s.yaw || 0)]),
       m: [mode.sector, mode.tickets, mode.state, mode.winner, r2(mode.time)],
     };
   }
@@ -350,6 +352,18 @@ export class ClientMatch {
       if (o) Object.assign(o, { alive: !!alive, hp, armed: !!armed, armT, det, disarmT, done: !!done, enabled: !!enabled });
     });
     S.c.forEach(([x, y, z, team, yaw], i) => { if (!c.crates[i]) c.crates.push({ x, y, z, team, yaw, owner: null }); });
+    // Dropped supply stations: keep one object per owner so meshes follow moves.
+    if (S.ds) {
+      const keep = [];
+      for (const [oid, x, y, z, team, yaw] of S.ds) {
+        const owner = this.byId.get(oid) || null;
+        let s = c.deployedList.find((d) => d.owner === owner);
+        if (!s) s = { owner, fixed: false };
+        Object.assign(s, { x, y, z, team, yaw });
+        keep.push(s);
+      }
+      c.deployedList = keep;
+    }
 
     // Rush state.
     const [sector, tickets, state, winner, time] = S.m;
@@ -368,6 +382,7 @@ export class ClientMatch {
       for (const k in Y.ammo) me.lo.ammo[k] = Y.ammo[k];
       me.lo.abilityCool = Y.ab;
       me.lo.shieldOn = !!Y.sh;
+      me.lo.packCool = Y.pc || 0;
       me.onStation = Y.os ? (me.onStation || {}) : null;
       me.kills = Y.k; me.deaths = Y.d; me.midairs = Y.md;
     }
@@ -422,6 +437,8 @@ export class ClientMatch {
     return true;
   }
 
+  usePack() { if (!this.human.dead) this.net.send({ k: 'pack' }); }
+
   ability(o, d) {
     if (this.human.dead) return;
     this.net.send({ k: 'ab', o: [r2(o.x), r2(o.y), r2(o.z)], d: [r3(d.x), r3(d.y), r3(d.z)] });
@@ -434,6 +451,7 @@ export class ClientMatch {
     const c = this.c, me = this.human, now = performance.now();
     me.lo.cool -= dt;
     me.lo.abilityCool = Math.max(0, (me.lo.abilityCool || 0) - dt);
+    me.lo.packCool = Math.max(0, (me.lo.packCool || 0) - dt);
 
     // Smooth everyone else toward where the host says they are (plus a little lookahead).
     for (const a of c.actors) {

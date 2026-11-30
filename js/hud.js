@@ -196,6 +196,17 @@ export class Hud {
     const k = CLASSES[lo.cls];
     e.pack.textContent = `${k.name.toUpperCase()}${lo.pack ? ' · ' + PACKS[lo.pack].short : ''}`;
     e.pack.classList.toggle('on', !!lo.shieldOn);
+    // PACK button only when the pack does something on a tap (the Supply Station).
+    if (!e.item) { e.item = document.getElementById('btn-item'); e.itemCool = document.getElementById('item-cool'); }
+    if (e.item) {
+      const active = !!(lo.pack && PACKS[lo.pack].active);
+      e.item.classList.toggle('hidden', !active);
+      if (active) {
+        const pc = lo.packCool || 0;
+        e.itemCool.textContent = pc > 0 ? `${Math.ceil(pc)}s` : combat && combat.deployed ? 'move' : 'station';
+        e.item.classList.toggle('cooling', pc > 0);
+      }
+    }
     const hooked = combat && combat.human && combat.human.hook;
     if (!e.abName) { e.abName = document.getElementById('ab-name'); e.abCool = document.getElementById('ab-cool'); }
     if (e.abName) {
