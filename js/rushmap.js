@@ -14,7 +14,7 @@ function fbm(noise, x, z, oct) {
 }
 function smoothstep(a, b, x) { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
 
-function baseHeight(x, z) {
+export function baseHeight(x, z) {
   let h = 18;
   h += 105 * gauss(z - 830, 120);                                         // attacker HQ hill
   h += 64 * gauss(z - 150, 70) * (0.8 + 0.2 * Math.cos(x * 0.004));       // ridge 1
@@ -62,7 +62,7 @@ export function rushHeight(x, z) {
 }
 
 // ---------------------------------------------------------------- structures
-function bunker(T) {
+export function bunker(T) {
   const P = [];
   P.push(box([0, -1.2, -2], [14, 1.4, 14], COLORS.concreteDark));               // floor slab
   P.push(box([0, 3.6, -14], [14, 3.6, 1], COLORS.concrete));                    // back wall
@@ -76,10 +76,10 @@ function bunker(T) {
   P.push(slab([-3, 8.16, 0.3], [-3, 0.16, 22], 0.25, 0.3, COLORS.hazard, { collide: false, ext: 0.2 }));
   return P;
 }
-const BUNKER_OBJ = [0, 1.1, -8];
-const BUNKER_TURRETS = [[-10, 8, -11], [10, 8, -11]];
+export const BUNKER_OBJ = [0, 1.1, -8];
+export const BUNKER_TURRETS = [[-10, 8, -11], [10, 8, -11]];
 
-function tower(T) {
+export function tower(T) {
   const P = [];
   P.push(box([0, 9, 0], [5, 11, 5], COLORS.concrete));
   P.push(box([0, 20.4, 0], [8.5, 0.4, 8.5], COLORS.metal));
@@ -95,10 +95,10 @@ function tower(T) {
   P.push(box([9, 2, -6], [3, 2, 5], COLORS.concreteDark));
   return P;
 }
-const TOWER_OBJ = [0, 21.9, -3];
-const TOWER_TURRETS = [[6.5, 20.8, -6.5]];
+export const TOWER_OBJ = [0, 21.9, -3];
+export const TOWER_TURRETS = [[6.5, 20.8, -6.5]];
 
-function fortress(T) {
+export function fortress(T) {
   const P = [];
   P.push(box([0, -1.2, 0], [30, 1.4, 30], COLORS.concreteDark));
   const R = 27, segs = 10;
@@ -119,10 +119,10 @@ function fortress(T) {
   P.push(slab([20, 9, 18], [36, 0, 34], 3, 1.2, COLORS.metal));
   return P;
 }
-const FORT_OBJ = [0, 6, 0];
-const FORT_TURRETS = [[-17, 9, -21], [17, 9, -21], [0, 9, -27]];
+export const FORT_OBJ = [0, 6, 0];
+export const FORT_TURRETS = [[-17, 9, -21], [17, 9, -21], [0, 9, -27]];
 
-function spawnPad(T, big) {
+export function spawnPad(T, big) {
   const s = big ? 10 : 6;
   const P = [];
   P.push(box([0, -0.6, 0], [s, 0.8, s], COLORS.metal));
@@ -137,7 +137,7 @@ function spawnPad(T, big) {
   return P;
 }
 
-function local(f, yaw, v) {
+export function local(f, yaw, v) {
   const c = Math.cos(yaw), s = Math.sin(yaw);
   return { x: f.x + v[0] * c + v[2] * s, y: f.h + v[1], z: f.z - v[0] * s + v[2] * c };
 }

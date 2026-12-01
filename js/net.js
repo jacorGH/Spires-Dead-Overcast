@@ -52,8 +52,8 @@ export function cleanCode(c) {
 
 // The link a friend taps. It carries the mission and weather so their phone
 // builds the same battlefield before it even connects.
-export function inviteUrl(code, missionId, weatherId) {
-  const q = new URLSearchParams({ mode: 'rush', m: String(missionId), w: weatherId, join: code });
+export function inviteUrl(code, missionId, weatherId, extra = {}) {
+  const q = new URLSearchParams({ mode: 'rush', m: String(missionId), w: weatherId, ...extra, join: code });
   return `${location.origin}${location.pathname}?${q}`;
 }
 

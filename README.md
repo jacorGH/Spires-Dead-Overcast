@@ -70,6 +70,19 @@ Bad Company 2's Rush mode on a Tribes map. Open the menu and choose a mission, o
   - Each friend's phone runs its own movement, so skiing feels the same as solo. Shots and abilities are requests the host carries out. Knockback, pulls and drains come back as corrections.
   - It uses PeerJS (WebRTC) loaded from jsDelivr and the free public PeerJS broker for now. Phones on strict mobile networks may need a TURN relay (see `NET_CONFIG` in `js/net.js`). For the store build we run our own PeerServer + TURN and bundle PeerJS.
 
+## v0.8: Map editor
+Open it from the game menu (**MAP EDITOR**) or go straight to `editor.html`.
+- **Tools** (left): **Move** (tap a label to select; drag the label to move; rotate, change sector or team, copy, delete in the bottom bar), **Place**, **Raise**, **Lower**, **Flatten**, **Smooth** (size and strength sliders), **Map** settings.
+- **Camera:** one finger drags the ground; two fingers pinch to zoom, twist to turn and drag to pan. The right-side buttons zoom, go to **TOP** view or **FIT** the whole map; the slider tilts. On a computer: right-drag orbits, the wheel zooms, WASD pans and Q/E turn.
+- **Things to place:** Bunker, Tower and Fortress objectives; Attacker and Defender spawns (one per side per sector; sector 1's attacker spawn is the HQ); Turrets (live with their sector); Supply stations (attacker or defender); Ski ramps, Walls, Platforms and Jump towers; Boulders and Tree groves. The ground levels itself under structures.
+- **Rush rules:** each sector needs 1 to 3 objectives, an attacker spawn and a defender spawn. Up to 4 sectors. **CHECK** lists anything missing. Dashed lines join each sector's spawns to its objectives.
+- **Map settings:** name, author, briefing, terrain preset (Rolling hills, Open plains, Canyon run, Spine Valley, Highland Valley) with a **NEW SEED** button (your sculpting stays), weather, tickets, ally and enemy bot counts, bot skill, trees, rocks and snow line.
+- **PLAY** saves and opens the map as **Attacker** or **Defender**. Maps also appear under **CUSTOM MAPS** in the game menu with ATTACK / DEFEND / EDIT. After a match you can swap sides or go back to the editor.
+- **Friends:** start your map, pause, **INVITE FRIENDS**. The link tells their phone to download the map from yours first, so they don't need it. They keep a copy afterwards.
+- **Sharing files:** ☰ → **EXPORT FILE** (share sheet: Files, AirDrop, Messages), **IMPORT FILE**, **COPY MAP CODE** (a text code to paste in a message) and **PASTE MAP CODE**.
+- Maps autosave on the phone (localStorage). Undo / redo keep the last 30 steps.
+- The format lives in `js/mapdata.js`: plain JSON, with the sculpting stored as run-length-encoded height changes, so maps stay small (a few KB).
+
 ## Tuning the feel
 Everything that shapes the movement is in **`js/config.js`**:
 - `ski.friction` / `ski.stick`: how slippery skiing is, and how easily you launch off crests (lower `stick` gives more air)
@@ -90,6 +103,8 @@ js/physics.js         run / ski / jump / jet + collision (pure JS, no Three)
 js/game.js            flag run timer, best time, ghost recording
 js/loadout.js         weapons, classes, mods (tune damage/splash/knockback here)
 js/lead.js            lead-indicator math
+js/mapdata.js         custom map format, terrain presets, world builder, storage, share codes
+js/editor/editor.js   the map editor (editor.html, css/editor.css)
 js/weather.js         weather presets (look + visibility, wind, strikes)
 js/combat.js          projectiles, splash, health, stations, turrets/gens/drones
 js/loadoutUI.js       supply station menu

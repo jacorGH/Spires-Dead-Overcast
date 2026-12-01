@@ -43,8 +43,8 @@ function serEvent(e, c) {
 
 // ------------------------------------------------------------------ host
 export class HostSync {
-  constructor({ net, match, combat, mission, weather, hostName, versus, onRoster, onToast }) {
-    Object.assign(this, { net, match, c: combat, mission, weather, versus, onRoster, onToast });
+  constructor({ net, match, combat, mission, weather, hostName, versus, onRoster, onToast, customMap = null }) {
+    Object.assign(this, { net, match, c: combat, mission, weather, versus, onRoster, onToast, customMap });
     this.hostName = hostName || 'Host';
     this.clients = new Map(); // peerId -> { a, name }
     this.queue = [];
@@ -56,6 +56,8 @@ export class HostSync {
   onMsg(peer, m) {
     if (!m || typeof m !== 'object') return;
     if (m.k === 'hello') return this.hello(peer, m);
+    // A friend's phone fetching our custom map before it builds the battlefield.
+    if (m.k === 'getmap') { this.net.send(peer, { k: 'map', map: this.customMap, role: this.mission.role, w: this.weather.id }); return; }
     const cl = this.clients.get(peer);
     if (!cl) return;
     const a = cl.a, c = this.c;

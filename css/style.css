@@ -418,3 +418,14 @@ body.rush #feed { top: calc(40px + var(--st)); }
 #netbadge { position: absolute; top: 44px; left: 50%; transform: translateX(-50%); font-size: 11px; padding: 2px 8px; border-radius: 8px; background: rgba(0,0,0,0.35); display: none; }
 #netbadge.on { display: block; }
 #netbadge.bad { background: rgba(229,72,77,0.7); }
+/* Custom maps in the menu */
+#custom-maps { display: flex; flex-direction: column; gap: 5px; margin: 4px 0 6px; }
+.cmap { display: flex; align-items: center; gap: 6px; background: #fff; border: 2px solid var(--ink); border-radius: 10px; padding: 4px 6px; }
+.cmap.current { background: #fff4d6; }
+.cmap b { flex: 1; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmap small { font-size: 11px; opacity: 0.6; }
+.cmap button { font-size: 11px; padding: 5px 8px; border-radius: 8px; }
+.cmap button.att { background: #9cc2ff; }
+.cmap button.def { background: #ff9fa2; }
+.cm-empty { font-size: 12px; opacity: 0.65; }
+#to-editor { margin-top: 2px; }

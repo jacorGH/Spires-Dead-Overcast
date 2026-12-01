@@ -33,8 +33,9 @@ export function buildTerrainMesh(terrain, { snowLine = 140 } = {}) {
   geo.computeBoundingSphere();
 
   const mat = toonMaterial({ color: 0xffffff });
+  const uSnow = { value: snowLine };   // kept so the editor can move the snow line live
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uSnow = { value: snowLine };
+    sh.uniforms.uSnow = uSnow;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWNrm;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -80,5 +81,38 @@ export function buildTerrainMesh(terrain, { snowLine = 140 } = {}) {
 
   const group = new THREE.Group();
   group.add(mesh, outline);
+  group.userData.uSnow = uSnow;
+  group.userData.geo = geo;
   return group;
+}
+
+// Map editor: push new heights into an existing terrain mesh.
+// rect = [i0, j0, i1, j1] grid range to refresh quickly (normals by central
+// differences); omit it for a full refresh with proper face normals.
+export function refreshTerrainMesh(group, terrain, rect = null) {
+  const geo = group.userData.geo;
+  const { n, h, cell } = terrain;
+  const pos = geo.attributes.position.array;
+  if (!rect) {
+    for (let k = 0; k < n * n; k++) pos[k * 3 + 1] = h[k];
+    geo.attributes.position.needsUpdate = true;
+    geo.computeVertexNormals();
+    geo.computeBoundingSphere();
+    return;
+  }
+  const nrm = geo.attributes.normal.array;
+  const [i0, j0, i1, j1] = rect.map((v) => Math.max(0, Math.min(n - 1, v)));
+  for (let j = j0; j <= j1; j++) {
+    for (let i = i0; i <= i1; i++) {
+      const k = j * n + i;
+      pos[k * 3 + 1] = h[k];
+      const hl = h[j * n + Math.max(0, i - 1)], hr = h[j * n + Math.min(n - 1, i + 1)];
+      const hd = h[Math.max(0, j - 1) * n + i], hu = h[Math.min(n - 1, j + 1) * n + i];
+      let nx = hl - hr, ny = 2 * cell, nz = hd - hu;
+      const L = Math.hypot(nx, ny, nz);
+      nrm[k * 3] = nx / L; nrm[k * 3 + 1] = ny / L; nrm[k * 3 + 2] = nz / L;
+    }
+  }
+  geo.attributes.position.needsUpdate = true;
+  geo.attributes.normal.needsUpdate = true;
 }

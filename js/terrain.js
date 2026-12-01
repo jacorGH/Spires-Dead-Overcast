@@ -35,7 +35,8 @@ function fbm(noise, x, z, oct) {
 }
 
 // The shape of the world. Tuned for long, readable ski slopes.
-export function rawHeight(x, z) {
+// Highland Valley without the two bases flattened in (map editor preset).
+export function highlandBase(x, z) {
   let h = 0;
 
   // Long valley: low in the middle, climbing toward each base.
@@ -63,6 +64,11 @@ export function rawHeight(x, z) {
   h += az * az * 170 + Math.abs(fbm(nB, x * 0.009, z * 0.009, 2)) * az * 60;
 
   // Flatten plateaus for the bases.
+  return h;
+}
+
+export function rawHeight(x, z) {
+  let h = highlandBase(x, z);
   for (const b of BASE_LIST) {
     const d = Math.hypot(x - b.x, z - b.z);
     const w = 1 - smoothstep(72, 160, d);
@@ -72,6 +78,21 @@ export function rawHeight(x, z) {
 }
 
 export class Terrain {
+  // A terrain from a ready-made height grid (custom maps).
+  static fromArray(h) {
+    const t = Object.create(Terrain.prototype);
+    const { size, segments } = CFG.world;
+    Object.assign(t, { size, seg: segments, cell: size / segments, half: size / 2, n: segments + 1, h });
+    t.updateRange();
+    return t;
+  }
+
+  updateRange() {
+    let min = Infinity, max = -Infinity;
+    for (const v of this.h) { if (v < min) min = v; if (v > max) max = v; }
+    this.min = min; this.max = max;
+  }
+
   constructor(heightFn = rawHeight) {
     const { size, segments } = CFG.world;
     this.size = size;

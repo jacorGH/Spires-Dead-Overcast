@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#2b313d">
+  <title>Spires: Dead Overcast — Map Editor</title>
+  <link rel="icon" href="icons/favicon-64.png">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="css/editor.css">
+  <script type="importmap">
+    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+  </script>
+</head>
+<body>
+  <canvas id="view"></canvas>
+  <div id="labels"></div>
+
+  <!-- top bar -->
+  <div id="topbar">
+    <button id="b-menu" class="tb">&#9776;</button>
+    <button id="b-name" class="tb name">New map</button>
+    <button id="b-undo" class="tb" title="Undo">&#8630;</button>
+    <button id="b-redo" class="tb" title="Redo">&#8631;</button>
+    <button id="b-check" class="tb check">CHECK</button>
+    <button id="b-play" class="tb play">&#9654; PLAY</button>
+  </div>
+
+  <!-- tools -->
+  <div id="tools">
+    <button data-tool="select" class="on"><b>&#9995;</b><small>Move</small></button>
+    <button data-tool="place"><b>&#10010;</b><small>Place</small></button>
+    <button data-tool="raise"><b>&#9650;</b><small>Raise</small></button>
+    <button data-tool="lower"><b>&#9660;</b><small>Lower</small></button>
+    <button data-tool="flatten"><b>&#9644;</b><small>Flatten</small></button>
+    <button data-tool="smooth"><b>&#8776;</b><small>Smooth</small></button>
+    <button id="b-settings"><b>&#9881;</b><small>Map</small></button>
+  </div>
+
+  <!-- view controls -->
+  <div id="viewctl">
+    <button id="v-in">+</button>
+    <button id="v-out">&minus;</button>
+    <button id="v-top" title="Top view">TOP</button>
+    <button id="v-fit" title="Whole map">FIT</button>
+    <input id="v-tilt" type="range" min="20" max="88" value="55" orient="vertical" aria-label="Tilt">
+  </div>
+
+  <!-- context panel -->
+  <div id="panel">
+    <div id="p-sculpt" class="pane">
+      <label>Size <input id="s-size" type="range" min="8" max="140" value="40"><span id="s-size-v">40 m</span></label>
+      <label>Strength <input id="s-str" type="range" min="1" max="30" value="10"><span id="s-str-v">10</span></label>
+      <span class="hint" id="s-hint">Drag on the ground. Two fingers move the camera.</span>
+    </div>
+    <div id="p-place" class="pane">
+      <div class="row chips" id="place-types"></div>
+      <div class="row">
+        <span class="lbl">Sector</span><span class="chips" id="place-sectors"></span>
+        <span class="lbl team-only">Team</span><span class="chips team-only" id="place-team"></span>
+        <span class="hint" id="place-hint">Tap the ground to place.</span>
+      </div>
+    </div>
+    <div id="p-select" class="pane">
+      <div class="row" id="sel-none"><span class="hint">Tap a label to select it, then drag the label to move it. Drag the ground to pan. Two fingers: zoom and turn.</span></div>
+      <div class="row" id="sel-some">
+        <b id="sel-name">—</b>
+        <span class="lbl sec-only">Sector</span><span class="chips sec-only" id="sel-sectors"></span>
+        <span class="lbl team-only">Team</span><span class="chips team-only" id="sel-team"></span>
+        <button id="sel-rl" class="sm">&#10226;</button>
+        <input id="sel-yaw" type="range" min="-180" max="180" value="0">
+        <button id="sel-rr" class="sm">&#10227;</button>
+        <button id="sel-dup" class="sm">COPY</button>
+        <button id="sel-del" class="sm danger">DELETE</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+
+  <!-- sheets -->
+  <div id="sheet" class="hidden">
+    <div class="card">
+      <h2 id="sheet-title">Map</h2>
+      <div id="sheet-body"></div>
+      <div class="buttons"><button id="sheet-close">CLOSE</button></div>
+    </div>
+  </div>
+
+  <input id="file-in" type="file" accept=".json,.spiresmap,application/json" hidden>
+
+  <div id="loading"><div><b>SPIRES</b><small>MAP EDITOR</small><span id="load-msg">Loading…</span></div></div>
+
+  <script type="module" src="js/editor/editor.js"></script>
+</body>
+</html>

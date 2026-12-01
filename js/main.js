@@ -29,16 +29,50 @@ import { MISSIONS, loadProgress, saveProgress } from './rush.js';
 import { CLASSES } from './loadout.js';
 import { NetHost, NetClient, inviteUrl, shareInvite, smsHref, copyText, cleanCode } from './net.js';
 import { HostSync, ClientMatch } from './netsync.js';
+import { loadMap, saveMap, listMaps, customMission, mapTerrain, buildCustomWorld, normalizeMap } from './mapdata.js';
 
 // ---------------------------------------------------------------- mode
 // ./            -> Flag Run sandbox
 // ?mode=rush&m=2 -> Campaign mission 2 (Rush)
 const params = new URLSearchParams(location.search);
+// ?mode=rush&map=ID&role=defend -> a custom map from the editor
 const MODE = params.get('mode') === 'rush' ? 'rush' : 'ctf';
-const MISSION = MODE === 'rush' ? (MISSIONS.find((m) => m.id === +params.get('m')) || MISSIONS[0]) : null;
-const ATT = MISSION && MISSION.role === 'defend' ? 'red' : 'blue';
 // ?join=CODE -> a friend's invite link: this phone becomes a guest in their match.
-const JOIN = MISSION ? cleanCode(params.get('join')) : '';
+const JOIN = MODE === 'rush' ? cleanCode(params.get('join')) : '';
+const MAP_PARAM = MODE === 'rush' ? params.get('map') : null;
+let bootNet = null;     // the connection used to download a host's custom map (kept for the match)
+let CUSTOM = null;      // custom map data, when playing one
+if (MAP_PARAM === 'host' && JOIN) ({ map: CUSTOM, net: bootNet } = await fetchHostMap(JOIN));
+else if (MAP_PARAM) CUSTOM = loadMap(MAP_PARAM);
+const ROLE = params.get('role') === 'defend' ? 'defend' : 'attack';
+const MISSION = MODE === 'rush'
+  ? (CUSTOM ? customMission(CUSTOM, ROLE) : (MISSIONS.find((m) => m.id === +params.get('m')) || MISSIONS[0]))
+  : null;
+const ATT = MISSION && MISSION.role === 'defend' ? 'red' : 'blue';
+
+// A friend invited us to a custom map: connect first and download it, so we can
+// build the same battlefield. The same connection is then used for the match.
+async function fetchHostMap(code) {
+  const msg = document.querySelector('#loading span');
+  if (msg) msg.textContent = 'Downloading the map from your friend…';
+  let got;
+  const gotMap = new Promise((res) => { got = res; });
+  const net = new NetClient(code, { onMsg: (m) => { if (m && m.k === 'map') got(m); } });
+  try {
+    await net.connect();
+    net.send({ k: 'getmap' });
+    const m = await Promise.race([gotMap, new Promise((_, rej) => setTimeout(() => rej(new Error('The host did not send the map.')), 15000))]);
+    if (!m.map) throw new Error('The host is not playing a custom map any more.');
+    const map = normalizeMap(m.map);
+    // Keep a copy so they can replay it or open it in the editor later.
+    try { if (!listMaps().some((q) => q.id === map.id)) saveMap(map); } catch { /* storage full: fine */ }
+    return { map, net };
+  } catch (e) {
+    net.close();
+    if (msg) msg.innerHTML = `${(e && e.message) || 'Could not reach the host.'}<br><a href="./" style="color:#ffd08a">Back to the menu</a>`;
+    throw e;
+  }
+}
 
 // ---------------------------------------------------------------- renderer
 const canvas = document.getElementById('game');
@@ -95,8 +129,9 @@ sun.shadow.normalBias = 0.45;
 scene.add(sun, sun.target);
 
 // ---------------------------------------------------------------- world
-const terrain = MODE === 'rush' ? new Terrain(rushHeight) : new Terrain();
-const world = MODE === 'rush' ? buildRushWorld(terrain, ATT, ATT === 'blue' ? 'red' : 'blue') : buildWorld(terrain);
+const terrain = CUSTOM ? mapTerrain(CUSTOM) : MODE === 'rush' ? new Terrain(rushHeight) : new Terrain();
+const world = CUSTOM ? buildCustomWorld(terrain, CUSTOM, ATT, ATT === 'blue' ? 'red' : 'blue')
+  : MODE === 'rush' ? buildRushWorld(terrain, ATT, ATT === 'blue' ? 'red' : 'blue') : buildWorld(terrain);
 const flagsOn = !!world.flags;
 if (MODE === 'rush') document.body.classList.add('rush');
 
@@ -105,13 +140,18 @@ scene.add(sky);
 scene.add(buildFarMountains());
 const clouds = buildClouds(STORMY);
 scene.add(clouds);
-const enemySpire = CAMPAIGN ? buildEnemySpire(40, -1250) : null;
+// The enemy Spire looms past the defenders' last line.
+const enemySpire = !CAMPAIGN ? null : CUSTOM ? (() => {
+  const a = world.sectors[0].att, d = world.sectors[world.sectors.length - 1].def;
+  const dx = d.x - a.x, dz = d.z - a.z, L = Math.hypot(dx, dz) || 1;
+  return buildEnemySpire(d.x + (dx / L) * 650, d.z + (dz / L) * 650);
+})() : buildEnemySpire(40, -1250);
 const precip = W.precip ? buildPrecip(W.precip, W.precipRate) : null;
 if (precip) scene.add(precip);
 if (enemySpire) scene.add(enemySpire);
 let flash = 0;   // lightning / strike flash
 // Flag Run: snowy highlands like the key art. Campaign: snow only up high.
-const SNOW_LINE = (CAMPAIGN ? 120 : 58) - W.snowDrop;
+const SNOW_LINE = (CUSTOM ? CUSTOM.snowLine || 120 : CAMPAIGN ? 120 : 58) - W.snowDrop;
 scene.add(buildTerrainMesh(terrain, { snowLine: SNOW_LINE }));
 scene.add(buildStructures(world));
 scene.add(buildRocks(world.rocks));
@@ -285,7 +325,42 @@ goBtn.addEventListener('click', resume);
   const ctf = document.getElementById('to-ctf');
   ctf.textContent = MODE === 'ctf' ? 'Flag Run (playing)' : 'Flag Run sandbox';
   ctf.addEventListener('click', () => { if (MODE !== 'ctf') location.search = ''; });
-  if (MISSION) {
+  // Custom maps from the editor: play either side, or edit.
+  const cm = document.getElementById('custom-maps');
+  for (const m of listMaps()) {
+    const row = document.createElement('div');
+    row.className = `cmap ${CUSTOM && CUSTOM.id === m.id ? 'current' : ''}`;
+    const name = document.createElement('b');
+    name.textContent = m.name;
+    row.appendChild(name);
+    const small = document.createElement('small');
+    small.textContent = `${m.sectors || 0} sector${m.sectors === 1 ? '' : 's'}`;
+    row.appendChild(small);
+    for (const [label, role] of [['ATTACK', 'attack'], ['DEFEND', 'defend']]) {
+      const b = document.createElement('button');
+      b.textContent = label;
+      b.className = role === 'attack' ? 'att' : 'def';
+      b.disabled = !m.sectors;
+      b.addEventListener('click', () => { location.search = `?mode=rush&map=${encodeURIComponent(m.id)}&role=${role}`; });
+      row.appendChild(b);
+    }
+    const e = document.createElement('button');
+    e.textContent = 'EDIT';
+    e.className = 'ghost';
+    e.addEventListener('click', () => { location.href = `editor.html?id=${encodeURIComponent(m.id)}`; });
+    row.appendChild(e);
+    cm.appendChild(row);
+  }
+  if (!cm.children.length) cm.innerHTML = '<small class="cm-empty">No custom maps yet. Open the editor to build one.</small>';
+  document.getElementById('to-editor').addEventListener('click', () => { location.href = 'editor.html'; });
+
+  if (CUSTOM) {
+    menuTitle.textContent = `CUSTOM: ${MISSION.name.toUpperCase()}`;
+    document.querySelector('.panel .tag').textContent = `${MISSION.role === 'attack' ? 'ATTACK' : 'DEFEND'} · rush · ${world.sectors.length} sectors · ${MISSION.tickets} tickets · ${MISSION.allies} allies vs ${MISSION.enemies}`;
+    document.getElementById('brief').textContent = MISSION.brief;
+    document.getElementById('defenses-row').style.display = 'none';
+    document.getElementById('clear-best').style.display = 'none';
+  } else if (MISSION) {
     menuTitle.textContent = `MISSION ${MISSION.id}: ${MISSION.name.toUpperCase()}`;
     document.querySelector('.panel .tag').textContent = `${MISSION.role === 'attack' ? 'ATTACK' : 'DEFEND'} · rush · ${MISSION.tickets} tickets · ${MISSION.allies} allies vs ${MISSION.enemies}`;
     document.getElementById('brief').textContent = MISSION.brief;
@@ -529,13 +604,13 @@ function showResults(won) {
   sound.suspend();
   if (document.pointerLockElement) document.exitPointerLock();
   const pr = loadProgress();
-  if (won) {
+  if (won && !MISSION.custom) {
     pr.unlocked = Math.max(pr.unlocked, MISSION.id + 1);
     const prev = pr.results[MISSION.id];
     pr.results[MISSION.id] = { won: true, kills: Math.max(me.kills, prev ? prev.kills : 0) };
   }
   saveProgress(pr);
-  const next = MISSIONS.find((m) => m.id === MISSION.id + 1);
+  const next = MISSION.custom ? null : MISSIONS.find((m) => m.id === MISSION.id + 1);
   const el = document.getElementById('results');
   const mins = Math.floor(match.mode.time / 60), secs = Math.floor(match.mode.time % 60);
   el.querySelector('h1').textContent = won ? 'VICTORY' : 'DEFEAT';
@@ -544,8 +619,19 @@ function showResults(won) {
     `<div><b>${me.kills}</b>kills</div><div><b>${me.midairs}</b>midairs</div><div><b>${me.deaths}</b>deaths</div>`
     + `<div><b>${match.mode.tickets}</b>tickets left</div><div><b>${mins}:${String(secs).padStart(2, '0')}</b>time</div>`;
   const nextBtn = document.getElementById('res-next');
-  nextBtn.style.display = won && next ? '' : 'none';
+  nextBtn.style.display = (won && next) || MISSION.custom ? '' : 'none';
   if (next) nextBtn.onclick = () => { location.search = `?mode=rush&m=${next.id}`; };
+  if (MISSION.custom) {
+    // Custom maps: swap sides or go back to the editor.
+    const other = MISSION.role === 'attack' ? 'defend' : 'attack';
+    nextBtn.textContent = `PLAY AS ${other === 'attack' ? 'ATTACKER' : 'DEFENDER'}`;
+    nextBtn.onclick = () => { location.search = `?mode=rush&map=${encodeURIComponent(CUSTOM.id)}&role=${other}`; };
+    if (!JOIN) {
+      const ed = document.getElementById('res-edit') || Object.assign(document.createElement('button'), { id: 'res-edit', className: 'ghost', textContent: 'EDIT MAP' });
+      ed.onclick = () => { location.href = `editor.html?id=${encodeURIComponent(CUSTOM.id)}`; };
+      if (!ed.parentElement) nextBtn.parentElement.appendChild(ed);
+    }
+  }
   document.getElementById('res-retry').onclick = () => { location.reload(); };
   document.getElementById('res-menu').onclick = () => { location.search = ''; };
   el.classList.remove('hidden');
@@ -698,12 +784,14 @@ async function startHosting() {
     });
     await net.start();
     hostSync = new HostSync({
-      net, match, combat, mission: MISSION, weather: W, hostName: callSign(), versus,
+      net, match, combat, mission: MISSION, weather: W, hostName: callSign(), versus, customMap: CUSTOM,
       onRoster: () => { syncModels(); renderPlayers(); },
       onToast: (t) => { hud.toast(t, 2); hud.feed(t); mpStatus.textContent = t; },
     });
     me.name = callSign();
-    const url = inviteUrl(net.code, MISSION.id, W.id);
+    const url = CUSTOM
+      ? inviteUrl(net.code, 'custom', W.id, { map: 'host', role: MISSION.role })
+      : inviteUrl(net.code, MISSION.id, W.id);
     document.getElementById('mp-share').classList.remove('hidden');
     document.getElementById('mp-code').textContent = net.code;
     document.getElementById('mp-sms').href = smsHref(url, net.code);
@@ -744,10 +832,15 @@ function netStatus(kind, m) {
   }
 }
 
+// Play this same battlefield alone (custom maps were saved when we downloaded them).
+function soloSearch() {
+  return CUSTOM ? `?mode=rush&map=${encodeURIComponent(CUSTOM.id)}&role=${MISSION.role}` : `?mode=rush&m=${MISSION.id}`;
+}
+
 function hostGone() {
   hud.banner('HOST LEFT<br><small>the match is over</small>', 4, 'red');
   mpStatus.textContent = 'The host left. Open the menu to play solo.';
-  setTimeout(() => { pause(); goBtn.textContent = 'PLAY SOLO'; goBtn.disabled = false; goBtn.onclick = () => { location.search = `?mode=rush&m=${MISSION.id}`; }; }, 2500);
+  setTimeout(() => { pause(); goBtn.textContent = 'PLAY SOLO'; goBtn.disabled = false; goBtn.onclick = () => { location.search = soloSearch(); }; }, 2500);
 }
 
 async function joinGame() {
@@ -757,13 +850,21 @@ async function joinGame() {
   goBtn.textContent = 'JOINING…';
   menuTitle.textContent = `JOINING SQUAD ${JOIN}`;
   mpStatus.textContent = 'Connecting to your friend…';
-  netClient = new NetClient(JOIN, {
+  const cb = {
     onMsg: (m) => match.onMsg(m),
     onClose: () => hostGone(),
     onError: (e) => { mpStatus.textContent = e.message; },
-  });
+  };
   try {
-    await netClient.connect();
+    if (bootNet) {
+      // Already connected: that's how we downloaded the custom map.
+      netClient = bootNet;
+      Object.assign(netClient.cb, cb);
+      if (netClient.closed) throw new Error('Lost the connection to the host.');
+    } else {
+      netClient = new NetClient(JOIN, cb);
+      await netClient.connect();
+    }
     mpStatus.textContent = 'Connected. Waiting for the host…';
     match.name = callSign();
     match.hello(lo);
@@ -771,7 +872,7 @@ async function joinGame() {
     mpStatus.textContent = `${e.message} You can still play the mission solo.`;
     goBtn.disabled = false;
     goBtn.textContent = 'PLAY SOLO';
-    goBtn.onclick = () => { location.search = `?mode=rush&m=${MISSION.id}`; };
+    goBtn.onclick = () => { location.search = soloSearch(); };
   }
 }
 if (JOIN) joinGame();
