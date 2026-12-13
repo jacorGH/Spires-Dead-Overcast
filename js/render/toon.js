@@ -88,7 +88,7 @@ export function outlineMaterial(color = 0x161b26, thicknessPx = 2, fadeFar = 900
 
 // Average normals of vertices that share a position, so the hull has no
 // cracks at hard edges (box corners become diagonal normals).
-export function smoothHullGeometry(geo) {
+export function smoothHullGeometry(geo, keepSkin = false) {
   const pos = geo.attributes.position;
   const nor = geo.attributes.normal;
   const acc = new Map();
@@ -115,7 +115,58 @@ export function smoothHullGeometry(geo) {
   g.setAttribute('position', pos.clone());
   g.setAttribute('normal', new THREE.BufferAttribute(out, 3));
   if (geo.index) g.setIndex(geo.index.clone());
+  // Skinned hulls bend with the same bones as the body.
+  if (keepSkin && geo.attributes.skinIndex) {
+    g.setAttribute('skinIndex', geo.attributes.skinIndex.clone());
+    g.setAttribute('skinWeight', geo.attributes.skinWeight.clone());
+  }
   return g;
+}
+
+// Outline for imported (GLB) models: works on skinned meshes too, so the ink
+// line bends with the animation. Same constant screen thickness as the rest.
+const OUTLINE_SKIN_VERT = /* glsl */`
+  uniform float uThickness;
+  uniform float uFadeFar;
+  uniform vec2 uResolution;
+  uniform float uPx;
+  #include <common>
+  #include <skinning_pars_vertex>
+  #include <fog_pars_vertex>
+  void main() {
+    #include <skinbase_vertex>
+    #include <beginnormal_vertex>
+    #include <skinnormal_vertex>
+    #include <begin_vertex>
+    #include <skinning_vertex>
+    vec4 mvPosition = modelViewMatrix * vec4(transformed, 1.0);
+    vec3 vn = normalize(normalMatrix * objectNormal);
+    vec4 clip = projectionMatrix * mvPosition;
+    vec2 dir = (projectionMatrix * vec4(vn, 0.0)).xy;
+    float l = length(dir);
+    dir = l > 1e-5 ? dir / l : vec2(0.0);
+    float dist = -mvPosition.z;
+    float fade = 1.0 - smoothstep(uFadeFar * 0.45, uFadeFar, dist);
+    clip.xy += dir * uThickness * uPx * fade * clip.w * 2.0 / uResolution;
+    gl_Position = clip;
+    #include <fog_vertex>
+  }
+`;
+export function modelOutlineMaterial(color = 0x141924, thicknessPx = 2, fadeFar = 900) {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
+      uColor: { value: new THREE.Color(color) },
+      uThickness: { value: thicknessPx },
+      uFadeFar: { value: fadeFar },
+      uResolution: OUTLINE_SHARED.uResolution,
+      uPx: OUTLINE_SHARED.uPx,
+    },
+    vertexShader: OUTLINE_SKIN_VERT,
+    fragmentShader: OUTLINE_FRAG,
+    side: THREE.BackSide,
+    fog: true,
+  });
 }
 
 // Minimal merge (position, normal, optional color). Handles indexed + non-indexed.

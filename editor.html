@@ -10,9 +10,6 @@
   <link rel="apple-touch-icon" href="icons/icon-180.png">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="css/editor.css">
-  <script type="importmap">
-    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
-  </script>
 </head>
 <body>
   <canvas id="view"></canvas>
@@ -93,6 +90,6 @@
 
   <div id="loading"><div><b>SPIRES</b><small>MAP EDITOR</small><span id="load-msg">Loading…</span></div></div>
 
-  <script type="module" src="js/editor/editor.js"></script>
+  <script src="js/boot.js" data-entry="js/editor/editor.js"></script>
 </body>
 </html>

@@ -9,6 +9,7 @@
 // (see NET_CONFIG) instead of the free public broker.
 
 export const NET_VERSION = 'v0.7';
+const PEER_LOCAL = 'js/vendor/peerjs/peerjs.min.js';   // bundled copy (offline / store builds)
 const PEER_CDN = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';
 const ID_PREFIX = 'spires-dead-overcast-';
 const ALPHA = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0/O, 1/I/L
@@ -30,14 +31,18 @@ let peerLib = null;
 export function loadPeerJS() {
   if (window.Peer) return Promise.resolve(window.Peer);
   if (peerLib) return peerLib;
-  peerLib = new Promise((resolve, reject) => {
+  const tryLoad = (src) => new Promise((resolve, reject) => {
     const s = document.createElement('script');
-    s.src = PEER_CDN;
+    s.src = src;
     s.async = true;
     s.onload = () => (window.Peer ? resolve(window.Peer) : reject(new Error('PeerJS failed to load')));
-    s.onerror = () => { peerLib = null; reject(new Error('Could not download PeerJS. Check your connection.')); };
+    s.onerror = () => { s.remove(); reject(new Error('missing')); };
     document.head.appendChild(s);
   });
+  // The bundled copy first, then the CDN.
+  peerLib = tryLoad(PEER_LOCAL)
+    .catch(() => tryLoad(PEER_CDN))
+    .catch(() => { peerLib = null; throw new Error('Could not load the multiplayer library. Check your connection.'); });
   return peerLib;
 }
 

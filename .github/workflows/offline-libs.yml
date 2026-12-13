@@ -1,0 +1,64 @@
+# Fetch offline libraries
+# Copies three.js and PeerJS into js/vendor so the game runs with no internet
+# (required for the App Store / Google Play builds). It runs by itself the first
+# time this file is pushed, and you can run it again any time from the repo's
+# Actions tab: "Fetch offline libraries" -> "Run workflow".
+name: Fetch offline libraries
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/offline-libs.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download three.js r160 and PeerJS 1.5.4 from npm
+        run: |
+          set -e
+          mkdir -p /tmp/pkgs && cd /tmp/pkgs
+          npm pack three@0.160.0 peerjs@1.5.4 > /dev/null
+          mkdir three peerjs
+          tar xzf three-0.160.0.tgz -C three --strip-components=1
+          tar xzf peerjs-1.5.4.tgz -C peerjs --strip-components=1
+
+          cd "$GITHUB_WORKSPACE"
+          V=js/vendor
+          rm -rf "$V/three" "$V/peerjs"
+          mkdir -p "$V/three/addons" "$V/peerjs"
+          cp /tmp/pkgs/three/build/three.module.js "$V/three/"
+          cp /tmp/pkgs/three/LICENSE "$V/three/LICENSE.txt"
+          for f in \
+            loaders/GLTFLoader.js loaders/FBXLoader.js loaders/OBJLoader.js \
+            exporters/GLTFExporter.js \
+            utils/BufferGeometryUtils.js utils/SkeletonUtils.js \
+            modifiers/SimplifyModifier.js \
+            curves/NURBSCurve.js curves/NURBSUtils.js \
+            libs/fflate.module.js libs/meshopt_decoder.module.js \
+            controls/OrbitControls.js
+          do
+            mkdir -p "$V/three/addons/$(dirname "$f")"
+            cp "/tmp/pkgs/three/examples/jsm/$f" "$V/three/addons/$f"
+          done
+          cp /tmp/pkgs/peerjs/dist/peerjs.min.js "$V/peerjs/"
+          cp /tmp/pkgs/peerjs/LICENSE "$V/peerjs/LICENSE.txt" 2>/dev/null || true
+          ls -R "$V" | head -40
+
+      - name: Commit the files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add js/vendor
+          if git diff --cached --quiet; then
+            echo "Libraries already up to date."
+          else
+            git commit -m "Bundle three.js r160 and PeerJS 1.5.4 for offline play"
+            git push
+          fi

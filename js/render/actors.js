@@ -77,6 +77,27 @@ export class Flag {
 // Armored jet trooper (after the key art): team-coloured plates over a dark
 // undersuit, white trim, a dark visor, a chunky twin-thruster pack and jet boots.
 // Everything static is merged into one mesh + one outline to keep draw calls low.
+// Jet flames (shared by the built-in trooper and imported models).
+// points: [[x, y, z, radius, length, tiltX], ...] in the trooper's space (forward = -Z).
+export const DEFAULT_FLAMES = [
+  [-0.16, 0.88, 0.42, 0.12, 1.3, 0], [0.16, 0.88, 0.42, 0.12, 1.3, 0],
+  [-0.14, 0.0, 0.05, 0.07, 0.6, 0.5], [0.14, 0.0, 0.05, 0.07, 0.6, 0.5],
+];
+export function makeFlames(parent, points = DEFAULT_FLAMES) {
+  const flameMat = new THREE.MeshBasicMaterial({ color: 0x8fe9ff, transparent: true, opacity: 0.9 });
+  const coreMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  return points.map(([x, y, z, r, len, tilt]) => {
+    const f = new THREE.Group();
+    f.add(new THREE.Mesh(new THREE.ConeGeometry(r, len, 7).rotateX(Math.PI).translate(0, -len / 2, 0), flameMat));
+    f.add(new THREE.Mesh(new THREE.ConeGeometry(r * 0.45, len * 0.55, 6).rotateX(Math.PI).translate(0, -len * 0.27, 0), coreMat));
+    f.position.set(x, y, z);
+    f.rotation.x = tilt || 0;
+    f.visible = false;
+    parent.add(f);
+    return f;
+  });
+}
+
 export class PlayerModel {
   constructor(color = 0x2f7bf6) {
     this.group = new THREE.Group();
@@ -144,22 +165,7 @@ export class PlayerModel {
     this.body.add(mesh, hull, glowMesh);
 
     // Thruster flames: two big ones on the pack, two small under the boots.
-    const flameMat = new THREE.MeshBasicMaterial({ color: 0x8fe9ff, transparent: true, opacity: 0.9 });
-    const coreMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-    this.flames = [];
-    const flame = (x, y, z, r, len) => {
-      const f = new THREE.Group();
-      f.add(new THREE.Mesh(new THREE.ConeGeometry(r, len, 7).rotateX(Math.PI).translate(0, -len / 2, 0), flameMat));
-      f.add(new THREE.Mesh(new THREE.ConeGeometry(r * 0.45, len * 0.55, 6).rotateX(Math.PI).translate(0, -len * 0.27, 0), coreMat));
-      f.position.set(x, y, z);
-      this.body.add(f);
-      this.flames.push(f);
-      return f;
-    };
-    flame(-0.16, 0.88, 0.42, 0.12, 1.3);
-    flame(0.16, 0.88, 0.42, 0.12, 1.3);
-    flame(-0.14, 0.0, 0.05, 0.07, 0.6).rotation.x = 0.5;
-    flame(0.14, 0.0, 0.05, 0.07, 0.6).rotation.x = 0.5;
+    this.flames = makeFlames(this.body);
     this.carryFlag = null;
   }
 

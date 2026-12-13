@@ -16,7 +16,8 @@ import { buildStructures } from './render/structures.js';
 import { buildSky, buildClouds, buildFarMountains, buildRocks, buildTrees, buildEnemySpire } from './render/environment.js';
 import { pickWeather, WEATHER, WEATHER_ORDER, save as saveWeather, load as loadWeather } from './weather.js';
 import { buildPrecip } from './render/precip.js';
-import { Flag, PlayerModel, Ghost } from './render/actors.js';
+import { Flag, Ghost } from './render/actors.js';
+import { loadAssets, setAssets, makeTrooperModel } from './assets.js';
 import { Particles, SpeedStreaks, FX_SHARED } from './render/fx.js';
 import { COLORS } from './world.js';
 import { Loadout } from './loadout.js';
@@ -49,6 +50,12 @@ const MISSION = MODE === 'rush'
   ? (CUSTOM ? customMission(CUSTOM, ROLE) : (MISSIONS.find((m) => m.id === +params.get('m')) || MISSIONS[0]))
   : null;
 const ATT = MISSION && MISSION.role === 'defend' ? 'red' : 'blue';
+
+// Imported models from assets/manifest.json (none listed = the built-in troopers).
+const ASSETS = await loadAssets({
+  onProgress: (n, total) => { const m = document.querySelector('#loading span'); if (m) m.textContent = `Loading models ${n}/${total}…`; },
+});
+setAssets(ASSETS);
 
 // A friend invited us to a custom map: connect first and download it, so we can
 // build the same battlefield. The same connection is then used for the match.
@@ -169,7 +176,7 @@ if (flagsOn) {
   scene.add(blueFlag.group, redFlag.group);
 }
 
-const model = new PlayerModel(COLORS.blue);
+const model = makeTrooperModel(COLORS.blue);
 scene.add(model.group);
 const ghost = new Ghost();
 scene.add(ghost.group);
@@ -483,7 +490,7 @@ function handleCombatEvent(e) {
   view.handle(e);
   switch (e.type) {
     case 'fire':
-      if (e.human) sound.sfx(`fire_${e.weapon}`);
+      if (e.human) { sound.sfx(`fire_${e.weapon}`); if (model.oneShot) model.oneShot('fire'); }
       else { const d = distTo(e); if (d < 150) sound.sfx('enemy_fire', 0.6 * (1 - d / 150)); }
       break;
     case 'enemyFire': { const d = distTo(e); if (d < 220) sound.sfx('enemy_fire', 1 - d / 220); break; }

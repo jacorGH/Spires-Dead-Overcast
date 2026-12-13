@@ -13,13 +13,6 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
   <link rel="stylesheet" href="css/style.css">
-  <script type="importmap">
-    {
-      "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
-      }
-    }
-  </script>
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -171,7 +164,7 @@
   <div id="loading"><div class="load-card"><img src="icons/keyart.jpg" alt=""><b>SPIRES</b><small>DEAD OVERCAST</small><span>Building the valley…</span></div></div>
   <noscript>This demo needs JavaScript.</noscript>
 
-  <script type="module" src="js/main.js"></script>
+  <script src="js/boot.js" data-entry="js/main.js"></script>
   <script>
     // Surface load errors on the phone (no dev tools in Textastic/Safari).
     window.addEventListener('error', function (e) {

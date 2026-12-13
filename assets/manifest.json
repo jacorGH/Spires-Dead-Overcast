@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "models": {
+    "trooper": {
+      "disabled": true,
+      "file": "models/trooper.glb",
+      "kind": "trooper",
+      "height": 1.85,
+      "facing": "+z"
+    }
+  }
+}

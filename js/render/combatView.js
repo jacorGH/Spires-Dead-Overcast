@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { toonMaterial, outlineMaterial, smoothHullGeometry } from './toon.js';
 import { WEAPONS } from '../loadout.js';
-import { PlayerModel } from './actors.js';
+import { makeTrooperModel } from '../assets.js';
 
 const TEAM_HEX = { blue: 0x2f7bf6, red: 0xe5484d };
 
@@ -402,7 +402,7 @@ export class CombatView {
 
   // ---------- actors (bots) ----------
   addActorModel(actor) {
-    const m = new PlayerModel(TEAM_HEX[actor.team]);
+    const m = makeTrooperModel(TEAM_HEX[actor.team]);
     this.scene.add(m.group);
     this.actorModels.set(actor, m);
   }
@@ -717,6 +717,10 @@ export class CombatView {
   }
 
   handle(e) {
+    // Imported troopers play their firing move.
+    if (e.type === 'fire' && e.by !== undefined) {
+      for (const [a, m] of this.actorModels) if (a.id === e.by && m.oneShot) { m.oneShot('fire'); break; }
+    }
     switch (e.type) {
       case 'explode': if (e.r > 0) this.boom(e.x, e.y, e.z, e.r, e.weapon); else this.spark(e.x, e.y, e.z); break;
       case 'spark': this.spark(e.x, e.y, e.z, e.color); break;

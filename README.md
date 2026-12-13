@@ -83,6 +83,18 @@ Open it from the game menu (**MAP EDITOR**) or go straight to `editor.html`.
 - Maps autosave on the phone (localStorage). Undo / redo keep the last 30 steps.
 - The format lives in `js/mapdata.js`: plain JSON, with the sculpting stored as run-length-encoded height changes, so maps stay small (a few KB).
 
+## v0.9: Model pipeline (Asset Lab, imported models, offline libraries)
+- **Offline libraries:** pages now start through `js/boot.js`, which uses the copies of three.js and PeerJS in `js/vendor/` when they're there (needed for the App Store / Play Store builds, which must work with no internet) and the jsDelivr CDN otherwise. The GitHub Action **Fetch offline libraries** (`.github/workflows/offline-libs.yml`) downloads and commits those copies by itself the first time it's pushed; run it again from the repo's Actions tab any time.
+- **Imported models:** `assets/manifest.json` lists GLB models for the game to use (see `assets/README.md`). Troopers are wired in now: an imported trooper replaces the built-in one, picks run / ski / jet / fall / idle animations from what the trooper is doing, plays its `fire` move when shooting, gets the team colour on parts whose material is named `team`, keeps the ink outline (it bends with the skeleton) and keeps the jet flames. Anything missing or broken falls back to the built-in models.
+- **Asset Lab** (`assetlab.html`): open a GLB, glTF, FBX (Mixamo) or OBJ (Meshy) and see it in the game's toon look next to a 1.85 m pole and the game's forward arrow. Set height and facing, mark materials as Team or Glow, copy animations from another rig (Quaternius Universal Animation Library, Mixamo…) with automatic bone matching, name clips with the game's names, reduce triangles on still models, then **EXPORT GLB** and **COPY MANIFEST ENTRY**. Nothing is uploaded.
+- `CREDITS.md` tracks where every model and animation came from and its licence.
+
+### Making a trooper from Meshy + Blockbench
+1. **Meshy:** generate the trooper (front view, arms slightly out, plain colours read best in toon shading). Reduce it to about 10k triangles or less, then download **OBJ** (keeps quads, nicer to edit) or **GLB** (keeps the texture).
+2. **Blockbench** (Generic Model): import it, clean up the shape, and give the team-colour areas a texture or material named `team` (visor lights: `glow`). Save the `.bbmodel` project too, then **Export → glTF** (GLB).
+3. **Rig and animate:** if Blockbench didn't rig it, rig it after editing (Meshy's rigging or Mixamo), because editing after rigging breaks the skin. Then open it in the **Asset Lab** and add animations from the Quaternius Universal Animation Library.
+4. **Asset Lab → EXPORT GLB**, put it in `assets/models/`, paste the manifest entry, add the credit line. If it came from Meshy's free plan, credit Meshy.
+
 ## Tuning the feel
 Everything that shapes the movement is in **`js/config.js`**:
 - `ski.friction` / `ski.stick`: how slippery skiing is, and how easily you launch off crests (lower `stick` gives more air)
@@ -103,6 +115,11 @@ js/physics.js         run / ski / jump / jet + collision (pure JS, no Three)
 js/game.js            flag run timer, best time, ghost recording
 js/loadout.js         weapons, classes, mods (tune damage/splash/knockback here)
 js/lead.js            lead-indicator math
+js/boot.js            picks bundled or CDN libraries, then starts the page
+js/assets.js          imported models: manifest, loading, toon conversion, animated troopers
+js/retarget.js        copies animations between skeletons (bone matching + baking)
+js/assetlab/assetlab.js  the Asset Lab (assetlab.html, css/assetlab.css)
+assets/               manifest.json + models/ (see assets/README.md)
 js/mapdata.js         custom map format, terrain presets, world builder, storage, share codes
 js/editor/editor.js   the map editor (editor.html, css/editor.css)
 js/weather.js         weather presets (look + visibility, wind, strikes)
