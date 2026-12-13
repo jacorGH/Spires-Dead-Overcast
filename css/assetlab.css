@@ -42,6 +42,16 @@ pre#manifest-out { font-size: 10px; background: #fff; border: 2px solid var(--in
 #toast { position: fixed; left: 50%; top: calc(12px + var(--st)); transform: translateX(-50%); background: var(--ink); color: #fff; font-size: 12px; font-weight: 800;
   padding: 6px 12px; border-radius: 10px; opacity: 0; transition: opacity 0.2s; pointer-events: none; z-index: 9; max-width: 80vw; text-align: center; }
 #toast.on { opacity: 1; }
+#paintbar { position: absolute; right: calc(8px + var(--sr)); top: calc(8px + var(--st)); display: flex; gap: 6px; align-items: center;
+  background: var(--paper); border: 2px solid var(--ink); border-radius: 10px; padding: 4px 6px; font-size: 12px; font-weight: 800; }
+.sw { display: inline-block; width: 18px; height: 18px; border-radius: 5px; border: 2px solid var(--ink); flex: 0 0 auto; }
+.swatch { width: 34px; height: 34px; padding: 0; border-radius: 9px; position: relative; font-size: 10px; font-weight: 900; }
+.swatch.on { outline: 3px solid var(--gold); outline-offset: 1px; }
+.swatch .tag { position: absolute; right: -4px; bottom: -4px; background: var(--ink); color: #fff; border-radius: 5px; padding: 0 3px; font-size: 9px; }
+.swatch.erase { background: repeating-linear-gradient(45deg, #fff 0 5px, #d9d4c6 5px 10px); }
+#slot-edit { flex-wrap: wrap; }
+#slot-edit input[type=text] { width: 110px; }
+#slot-edit input[type=color] { width: 40px; height: 30px; border: 2px solid var(--ink); border-radius: 7px; padding: 0; background: #fff; }
 .hidden { display: none !important; }
 code { font-size: 11px; background: rgba(16, 20, 28, 0.08); padding: 0 3px; border-radius: 4px; }
 @media (orientation: portrait) {

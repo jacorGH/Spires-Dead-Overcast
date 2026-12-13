@@ -13,6 +13,7 @@
   <div id="stage"><canvas id="view"></canvas>
     <div id="hud"><span id="stat">Open a model to start.</span></div>
     <div id="playbar" class="hidden"><button id="pb-stop">■</button><span id="pb-name"></span></div>
+    <div id="paintbar" class="hidden"><span id="pbar-sw" class="sw"></span><span id="pbar-t"></span><button id="pbar-undo" class="sm">UNDO</button><button id="pbar-done" class="sm primary">DONE</button></div>
   </div>
 
   <div id="panel">
@@ -49,33 +50,54 @@
       <p class="hint" id="classes-hint">Which classes use this trooper (none = all).</p>
     </section>
 
+    <section id="s-paint" class="off">
+      <h3>3 · Paint parts</h3>
+      <div class="row">
+        <button id="b-paint" class="primary">START PAINTING</button>
+        <button id="b-undo" disabled>UNDO</button>
+      </div>
+      <p class="hint">While painting, <b>one finger paints</b> and <b>two fingers turn and zoom</b> (with a mouse: left paints, right turns). Paint the whole model a base colour first with PAINT ALL, then pick out the plates and visor.</p>
+      <div id="tools" class="row chips"></div>
+      <label class="row" id="r-brush">Brush size <input id="o-brush" type="range" min="1" max="40" value="6"> <span id="o-brush-v">6%</span></label>
+      <label class="row" id="r-edge">Stop at bends over <input id="o-edge" type="range" min="5" max="90" value="30"> <span id="o-edge-v">30°</span></label>
+      <div id="swatches" class="row chips"></div>
+      <div id="slot-edit" class="item"></div>
+      <div class="row">
+        <button id="b-addcol">+ COLOUR</button>
+        <button id="b-fillall">PAINT ALL</button>
+        <button id="b-clearpaint">CLEAR PAINT</button>
+      </div>
+    </section>
+
     <section id="s-mats" class="off">
-      <h3>3 · Colour roles</h3>
+      <h3>4 · Colour roles</h3>
       <p class="hint"><b>Team</b> parts turn blue or red in the game. <b>Glow</b> parts are bright and unlit (visors, energy). The rest is toon-shaded.</p>
       <div id="mats" class="list"></div>
     </section>
 
     <section id="s-clips" class="off">
-      <h3>4 · Animations</h3>
+      <h3>5 · Animations</h3>
       <p class="hint">Tap ▶ to preview. Set each clip's game name (run, ski, jet…). Clips without a game name are still exported.</p>
       <div id="clips" class="list"></div>
       <div id="retarget" class="hint"></div>
     </section>
 
     <section id="s-simp" class="off">
-      <h3>5 · Fewer triangles</h3>
+      <h3>6 · Fewer triangles</h3>
       <p class="hint" id="simp-hint">Reduce triangles on still models (props, weapons). Skinned characters should be reduced before rigging (for example with Meshy's polygon reducer).</p>
       <label class="row">Keep <input id="o-simp" type="range" min="10" max="100" value="100"> <span id="o-simp-v">100%</span></label>
       <button id="b-simp" disabled>APPLY</button>
     </section>
 
     <section id="s-export" class="off">
-      <h3>6 · Export</h3>
+      <h3>7 · Export</h3>
       <label class="row">File name <input id="o-name" type="text" value="trooper" maxlength="40"></label>
       <div class="row">
         <button id="b-export" class="primary">EXPORT GLB</button>
         <button id="b-manifest">COPY MANIFEST ENTRY</button>
       </div>
+      <div class="row"><button id="b-obj">EXPORT OBJ + MTL</button></div>
+      <p class="hint"><b>OBJ + MTL</b> is for other apps such as Blockbench: in Blockbench start a <b>Generic Model</b>, then File → Import → OBJ. Each painted colour comes in as its own piece. OBJ has no skeleton or animations, so for the game use the GLB.</p>
       <p class="hint">Put the GLB in <code>assets/models/</code> and paste the entry into <code>assets/manifest.json</code> under "models". Then add a line to <code>CREDITS.md</code> for where it came from.</p>
       <pre id="manifest-out"></pre>
     </section>

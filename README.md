@@ -89,11 +89,17 @@ Open it from the game menu (**MAP EDITOR**) or go straight to `editor.html`.
 - **Asset Lab** (`assetlab.html`): open a GLB, glTF, FBX (Mixamo) or OBJ (Meshy) and see it in the game's toon look next to a 1.85 m pole and the game's forward arrow. Set height and facing, mark materials as Team or Glow, copy animations from another rig (Quaternius Universal Animation Library, Mixamo…) with automatic bone matching, name clips with the game's names, reduce triangles on still models, then **EXPORT GLB** and **COPY MANIFEST ENTRY**. Nothing is uploaded.
 - `CREDITS.md` tracks where every model and animation came from and its licence.
 
-### Making a trooper from Meshy + Blockbench
-1. **Meshy:** generate the trooper (front view, arms slightly out, plain colours read best in toon shading). Reduce it to about 10k triangles or less, then download **OBJ** (keeps quads, nicer to edit) or **GLB** (keeps the texture).
-2. **Blockbench** (Generic Model): import it, clean up the shape, and give the team-colour areas a texture or material named `team` (visor lights: `glow`). Save the `.bbmodel` project too, then **Export → glTF** (GLB).
-3. **Rig and animate:** if Blockbench didn't rig it, rig it after editing (Meshy's rigging or Mixamo), because editing after rigging breaks the skin. Then open it in the **Asset Lab** and add animations from the Quaternius Universal Animation Library.
-4. **Asset Lab → EXPORT GLB**, put it in `assets/models/`, paste the manifest entry, add the credit line. If it came from Meshy's free plan, credit Meshy.
+### v0.9.1: Paint parts and OBJ + MTL export (Asset Lab)
+- **3 · Paint parts:** tap START PAINTING. One finger paints, two fingers turn and zoom. Tools: **Brush** (size slider), **Fill area** (spreads until the surface bends more than the slider's angle, so it stops at the edge of an armour plate) and **Whole piece** (everything connected). Colours: armor (Team), trim, suit, metal, visor (Glow), accent, plus **+ COLOUR**; the eraser puts back the original material. Each colour can be renamed and set to Toon, Team or Glow. **PAINT ALL** sets a base colour, **UNDO** goes back up to 40 steps. Painting works on rigged characters too.
+- Each colour becomes its own material (`team_armor`, `glow_visor`…), so the exported GLB already has the game's team and glow parts.
+- **EXPORT OBJ + MTL** writes `name.obj`, `name.mtl` and any textures as PNGs (on iPhone they come up in the share sheet, so you can **Save to Files**; otherwise a zip). Every colour is its own object, so Blockbench brings each part in separately: **New → Generic Model**, then **File → Import → OBJ**. This also turns any GLB (Meshy, Wax…) into an OBJ that Blockbench can open.
+
+### Making a trooper from Meshy
+1. **Meshy:** generate the trooper with the shape prompt from the design doc (Pose: T-pose). On the free plan, download the Meshy 6 Lite **GLB**.
+2. **Asset Lab:** open the GLB, paint the parts (PAINT ALL suit colour, then armor plates, trim, visor), set height and facing.
+3. **Reshape (optional):** EXPORT OBJ + MTL, edit in Blockbench (Generic Model → Import OBJ), then Blockbench **Export → glTF** and open that in the Asset Lab.
+4. **Rig and animate:** rig after all shape edits (editing after rigging breaks the skin), then use ADD ANIMATIONS in the Asset Lab (Quaternius Universal Animation Library).
+5. **Asset Lab → EXPORT GLB**, put it in `assets/models/`, paste the manifest entry, add the credit line. Meshy free-plan models are CC BY 4.0: credit Meshy.
 
 ## Tuning the feel
 Everything that shapes the movement is in **`js/config.js`**:
@@ -119,6 +125,8 @@ js/boot.js            picks bundled or CDN libraries, then starts the page
 js/assets.js          imported models: manifest, loading, toon conversion, animated troopers
 js/retarget.js        copies animations between skeletons (bone matching + baking)
 js/assetlab/assetlab.js  the Asset Lab (assetlab.html, css/assetlab.css)
+js/assetlab/paint.js     part painting (fill, brush, triangle order per colour)
+js/assetlab/objexport.js OBJ + MTL writer
 assets/               manifest.json + models/ (see assets/README.md)
 js/mapdata.js         custom map format, terrain presets, world builder, storage, share codes
 js/editor/editor.js   the map editor (editor.html, css/editor.css)
