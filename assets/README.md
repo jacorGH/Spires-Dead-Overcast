@@ -7,7 +7,7 @@ can never break the game.
 ## Adding a model, step by step
 
 1. Make or tidy the model (Meshy, Blockbench…), then open it in the **Asset Lab**
-   (`assetlab.html`): check the size, set Team / Glow colours, add and name animations.
+   (PolyForge, `polyforge.html`): check the size, set Team / Glow colours, add and name animations.
 2. Tap **EXPORT GLB** and save the file.
 3. Put the file in `assets/models/` (push it with GitMobile like any other file).
 4. Tap **COPY MANIFEST ENTRY** in the Asset Lab and paste it into `manifest.json`,

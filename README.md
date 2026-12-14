@@ -86,20 +86,28 @@ Open it from the game menu (**MAP EDITOR**) or go straight to `editor.html`.
 ## v0.9: Model pipeline (Asset Lab, imported models, offline libraries)
 - **Offline libraries:** pages now start through `js/boot.js`, which uses the copies of three.js and PeerJS in `js/vendor/` when they're there (needed for the App Store / Play Store builds, which must work with no internet) and the jsDelivr CDN otherwise. The GitHub Action **Fetch offline libraries** (`.github/workflows/offline-libs.yml`) downloads and commits those copies by itself the first time it's pushed; run it again from the repo's Actions tab any time.
 - **Imported models:** `assets/manifest.json` lists GLB models for the game to use (see `assets/README.md`). Troopers are wired in now: an imported trooper replaces the built-in one, picks run / ski / jet / fall / idle animations from what the trooper is doing, plays its `fire` move when shooting, gets the team colour on parts whose material is named `team`, keeps the ink outline (it bends with the skeleton) and keeps the jet flames. Anything missing or broken falls back to the built-in models.
-- **Asset Lab** (`assetlab.html`): open a GLB, glTF, FBX (Mixamo) or OBJ (Meshy) and see it in the game's toon look next to a 1.85 m pole and the game's forward arrow. Set height and facing, mark materials as Team or Glow, copy animations from another rig (Quaternius Universal Animation Library, Mixamo…) with automatic bone matching, name clips with the game's names, reduce triangles on still models, then **EXPORT GLB** and **COPY MANIFEST ENTRY**. Nothing is uploaded.
+- **Asset Lab** (now **PolyForge**, `polyforge.html`): open a GLB, glTF, FBX (Mixamo) or OBJ (Meshy) and see it in the game's toon look next to a 1.85 m pole and the game's forward arrow. Set height and facing, mark materials as Team or Glow, copy animations from another rig (Quaternius Universal Animation Library, Mixamo…) with automatic bone matching, name clips with the game's names, reduce triangles on still models, then **EXPORT GLB** and **COPY MANIFEST ENTRY**. Nothing is uploaded.
 - `CREDITS.md` tracks where every model and animation came from and its licence.
 
-### v0.9.1: Paint parts and OBJ + MTL export (Asset Lab)
-- **3 · Paint parts:** tap START PAINTING. One finger paints, two fingers turn and zoom. Tools: **Brush** (size slider), **Fill area** (spreads until the surface bends more than the slider's angle, so it stops at the edge of an armour plate) and **Whole piece** (everything connected). Colours: armor (Team), trim, suit, metal, visor (Glow), accent, plus **+ COLOUR**; the eraser puts back the original material. Each colour can be renamed and set to Toon, Team or Glow. **PAINT ALL** sets a base colour, **UNDO** goes back up to 40 steps. Painting works on rigged characters too.
-- Each colour becomes its own material (`team_armor`, `glow_visor`…), so the exported GLB already has the game's team and glow parts.
-- **EXPORT OBJ + MTL** writes `name.obj`, `name.mtl` and any textures as PNGs (on iPhone they come up in the share sheet, so you can **Save to Files**; otherwise a zip). Every colour is its own object, so Blockbench brings each part in separately: **New → Generic Model**, then **File → Import → OBJ**. This also turns any GLB (Meshy, Wax…) into an OBJ that Blockbench can open.
+### v0.9.2: PolyForge (the Asset Lab, grown up)
+`polyforge.html` (the old `assetlab.html` link forwards to it). It takes a raw Meshy download and a Quaternius animation pack all the way to a game-ready trooper, on the phone:
+
+1. **Open** the Meshy GLB (texture and all).
+2. **3 · Fewer triangles:** tap *Trooper 8k* and **REDUCE**. A quadric-error reducer takes Meshy's ~170k triangles to 8k in a few seconds. Every vertex it keeps keeps its UVs, so the texture still fits; texture seams only fold along themselves. It works on rigged models too (skin weights are kept).
+3. **4 · Paint parts** (optional for textured models): brush, fill-to-edge, whole piece; Team and Glow colours.
+4. **5 · Auto-rig:** **CHOOSE RIG FILE** (any Quaternius Universal Animation Library GLB), **PLACE MARKERS** (the view turns to face the model; dots for neck, hips, shoulders, elbows, wrists and knees are guessed from its outline: drag any that are off, left/right mirror on), then **RIG IT**. The template skeleton is bent to fit (so an A-pose Meshy model works with the T-pose library), and skin weights are measured through the body in voxels. Upper arms and thighs can't reach back into the torso, and the head and limbs only reach along their own skin, so a fist resting on a hip pouch or an antenna beside the helmet stays put.
+5. **6 · Animations:** after rigging, the pack's clip list opens with the likely game clips ticked. Clips from the same skeleton family (all Quaternius UAL packs) are **copied exactly**; others (Mixamo…) are retargeted. **Keep in place** removes root motion (the "_RM" packs walk forwards). Set game names (idle, run, ski, jet, fall, land, fire, throw, deploy, death, victory).
+6. **8 · Export:** texture size (1024 recommended) and *colour texture only* (the toon look ignores normal and roughness maps), so a 12 MB Meshy file comes out at a few hundred KB plus animations. **EXPORT GLB**, then **COPY MANIFEST ENTRY**.
+
+Which Quaternius pack has what: **UAL1 (Standard)** has the locomotion the game needs most (Idle, Jog/Sprint, Jump loop and land, Death, Pistol shoot). **UAL2** adds the jump-idle (good for fall/jet), Overhand Throw (throw), Plant Seed (deploy), Yes (victory), sword, zombie and farm moves. Rig with either; then add clips from both.
+
+Paint, OBJ + MTL export (for Blockbench: New → Generic Model, then File → Import → OBJ) and colour roles work as before.
 
 ### Making a trooper from Meshy
-1. **Meshy:** generate the trooper with the shape prompt from the design doc (Pose: T-pose). On the free plan, download the Meshy 6 Lite **GLB**.
-2. **Asset Lab:** open the GLB, paint the parts (PAINT ALL suit colour, then armor plates, trim, visor), set height and facing.
-3. **Reshape (optional):** EXPORT OBJ + MTL, edit in Blockbench (Generic Model → Import OBJ), then Blockbench **Export → glTF** and open that in the Asset Lab.
-4. **Rig and animate:** rig after all shape edits (editing after rigging breaks the skin), then use ADD ANIMATIONS in the Asset Lab (Quaternius Universal Animation Library).
-5. **Asset Lab → EXPORT GLB**, put it in `assets/models/`, paste the manifest entry, add the credit line. Meshy free-plan models are CC BY 4.0: credit Meshy.
+1. **Meshy:** generate the trooper with the shape prompt from the design doc (Pose: T-pose or A-pose both work). Download the **GLB**.
+2. **PolyForge:** open it → Fewer triangles (8k) → Auto-rig with a Quaternius UAL file → tick animations (add UAL1 for run and idle) → set game names → Export GLB (1024 texture).
+3. Put it in `assets/models/`, paste the manifest entry, add credit lines (Meshy free-plan models are CC BY 4.0; Quaternius is CC0).
+4. **Reshape (optional, before rigging):** EXPORT OBJ + MTL, edit in Blockbench, export glTF, and open that in PolyForge.
 
 ## Tuning the feel
 Everything that shapes the movement is in **`js/config.js`**:
@@ -124,7 +132,10 @@ js/lead.js            lead-indicator math
 js/boot.js            picks bundled or CDN libraries, then starts the page
 js/assets.js          imported models: manifest, loading, toon conversion, animated troopers
 js/retarget.js        copies animations between skeletons (bone matching + baking)
-js/assetlab/assetlab.js  the Asset Lab (assetlab.html, css/assetlab.css)
+js/assetlab/assetlab.js  PolyForge (polyforge.html, css/assetlab.css)
+js/assetlab/decimate.js  triangle reducer (quadric edge collapse, keeps UVs and skin)
+js/assetlab/autorig.js   auto-rig: voxels, marker guesses, skeleton fitting, skin weights
+js/assetlab/rigui.js     auto-rig panel, markers, copying clips onto the rig
 js/assetlab/paint.js     part painting (fill, brush, triangle order per colour)
 js/assetlab/objexport.js OBJ + MTL writer
 assets/               manifest.json + models/ (see assets/README.md)

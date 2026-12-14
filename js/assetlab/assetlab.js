@@ -1,8 +1,9 @@
-// Spires: Dead Overcast — Asset Lab.
-// Open a model (GLB / glTF / FBX / OBJ), see it in the game's toon look, paint
-// its parts, set team and glow colours, add animations from another rig, name the
-// clips the way the game expects, and export one finished GLB plus its manifest
-// entry (or an OBJ + MTL pair for other apps such as Blockbench).
+// Spires: Dead Overcast — PolyForge (the model workshop, once "Asset Lab").
+// Open a model (GLB / glTF / FBX / OBJ), see it in the game's toon look, cut it
+// down to a game-sized triangle count, paint its parts, give it a skeleton
+// (auto-rig from a template such as the Quaternius animation library), add and
+// name its animations, and export one finished GLB plus its manifest entry (or
+// an OBJ + MTL pair for other apps such as Blockbench).
 // Everything runs in the browser; nothing is uploaded.
 // Copyright (c) 2026 Jacob Cooper. All rights reserved.
 
@@ -16,6 +17,8 @@ import { OUTLINE_SHARED, toonMaterial } from '../render/toon.js';
 import { makePaintState, bakeOrder, floodTris, brushTris, setSlot } from './paint.js';
 import { buildOBJ, safeName } from './objexport.js';
 import { bonesOf, autoMap, retargetClip } from '../retarget.js';
+import { simplifyMesh, compactVertices } from './decimate.js';
+import { initRig } from './rigui.js';
 
 const $ = (id) => document.getElementById(id);
 const CLASSES = ['assault', 'scout', 'engineer', 'heavy'];
@@ -69,7 +72,9 @@ const S = {
   srcKind: 'gltf',     // 'gltf' | 'fbx' | 'obj' (decides which way texture v runs)
   meshes: new Map(),   // labId -> mesh in S.root
 };
-let preview = null, mixer = null, playing = null;
+let preview = null, previewRoot = null, mixer = null, playing = null;
+let rig = null;   // auto-rig panel (set up at the bottom)
+const TRI_TARGET = { trooper: 8000, weapon: 2000, prop: 3000 };
 
 // ------------------------------------------------------------------ loading files
 async function parseFile(file) {
@@ -96,6 +101,7 @@ async function parseFile(file) {
 
 $('b-open').onclick = () => $('f-model').click();
 $('b-anim').onclick = () => $('f-anim').click();
+const triCount = (root) => { let t = 0; root.traverse((o) => { if (o.isMesh && !o.userData.isOutline) { const g = o.geometry; t += (g.index ? g.index.count : g.attributes.position.count) / 3; } }); return Math.round(t); };
 $('f-model').addEventListener('change', async (e) => {
   const f = e.target.files && e.target.files[0];
   e.target.value = '';
@@ -116,21 +122,22 @@ $('f-model').addEventListener('change', async (e) => {
     $('o-name').value = S.name;
     S.skinned = false;
     root.traverse((o) => { if (o.isSkinnedMesh) S.skinned = true; });
-    $('o-kind').value = S.skinned ? 'trooper' : 'prop';
-    if (!S.skinned) {
+    // People-shaped (taller than wide, Meshy-style) count as troopers.
+    root.updateMatrixWorld(true);
+    const bb = new THREE.Box3().setFromObject(root), sz = bb.getSize(new THREE.Vector3());
+    $('o-kind').value = S.skinned || (sz.y > sz.x * 1.2 && sz.y > sz.z * 1.6) ? 'trooper' : 'prop';
+    if ($('o-kind').value !== 'trooper') {
       // Props keep their own size by default.
-      root.updateMatrixWorld(true);
-      const b = new THREE.Box3().setFromObject(root);
-      $('o-height').value = Math.max(0.05, +(b.max.y - b.min.y).toFixed(2));
+      $('o-height').value = Math.max(0.05, +sz.y.toFixed(2));
     } else $('o-height').value = 1.85;
-    for (const id of ['s-look', 's-paint', 's-mats', 's-clips', 's-simp', 's-export']) $(id).classList.remove('off');
+    for (const id of ['s-look', 's-paint', 's-rig', 's-mats', 's-clips', 's-simp', 's-export']) $(id).classList.remove('off');
     $('b-anim').disabled = !S.skinned;
-    $('b-simp').disabled = S.skinned;
-    $('simp-hint').textContent = S.skinned
-      ? 'This model has a skeleton, so it can\'t be reduced here (that would break its skinning). Reduce it before rigging, for example with Meshy\'s free polygon reducer.'
-      : 'Reduce triangles on still models (props, weapons). Textures can smear a little at strong settings. Do this before painting: reducing clears the paint.';
+    $('o-simp').value = Math.min(TRI_TARGET[$('o-kind').value] || 8000, triCount(root));
+    renderSimp();
+    rig.onModel();
     renderAll(true);
-    toast(`Opened ${f.name}`);
+    const tris = triCount(root);
+    toast(`Opened ${f.name}: ${tris.toLocaleString()} triangles${tris > 30000 ? '. Start with 3 · Fewer triangles.' : ''}`, tris > 30000 ? 4 : 2);
   } catch (err) {
     console.error(err);
     toast(`Couldn't open that file: ${err.message || err}`, 4);
@@ -158,6 +165,7 @@ function rebuildPreview(reframe = false) {
   if (mixer) { mixer.stopAllAction(); mixer = null; }
   if (!S.root) return;
   const clone = SkeletonUtils.clone(S.root);
+  previewRoot = clone;
   const toon = $('o-toon').checked;
   let prepared;
   if (toon) {
@@ -190,6 +198,7 @@ function rebuildPreview(reframe = false) {
   if (playing && S.clips.includes(playing) && !PAINT.on) play(playing);
   if (reframe) frame();
   pole.visible = $('o-kind').value === 'trooper';
+  if (rig) rig.attach(clone);
   updateStats();
 }
 
@@ -231,7 +240,7 @@ function play(clip) {
 $('pb-stop').onclick = () => play(null);
 
 $('o-toon').addEventListener('change', () => { renderAll(); });
-for (const id of ['o-height', 'o-facing', 'o-kind']) $(id).addEventListener('change', () => { renderAll(true); });
+for (const id of ['o-height', 'o-facing', 'o-kind']) $(id).addEventListener('change', () => { if (rig) rig.onGeometryChanged(); renderAll(true); renderSimp(); });
 
 // ------------------------------------------------------------------ materials
 function materialsOf(root) {
@@ -614,30 +623,49 @@ $('o-edge').addEventListener('input', (e) => { $('o-edge-v').textContent = `${e.
 resetPaint();
 
 // ------------------------------------------------------------------ clips
+// Which game clip a library clip is probably for. More specific rules first.
+const LOOPED = new Set(['idle', 'run', 'back', 'strafe', 'ski', 'jet', 'fall']);
 function guessGameName(name) {
   const n = name.toLowerCase();
-  if (/idle|stand/.test(n)) return 'idle';
-  if (/back/.test(n) && /(run|walk|jog)/.test(n)) return 'back';
-  if (/strafe|(left|right).*(run|walk)|(run|walk).*(left|right)/.test(n)) return 'strafe';
-  if (/sprint|run|jog/.test(n)) return 'run';
-  if (/ski|slide/.test(n)) return 'ski';
-  if (/jet|fly|hover/.test(n)) return 'jet';
-  if (/fall|jump.*(loop|idle)|air/.test(n)) return 'fall';
+  if (/(jump|fall).*(loop|idle)|falling|in_?air/.test(n)) return 'fall';
   if (/land/.test(n)) return 'land';
-  if (/shoot|fire|attack|aim/.test(n)) return 'fire';
+  if (/^ski|_ski|ski_|skiing/.test(n)) return 'ski';   // (a "slide" is usually a floor slide: set it by hand if you like it)
+  if (/jet|fly|hover/.test(n)) return 'jet';
+  if (/(back|bwd|backward)/.test(n) && /(run|walk|jog)/.test(n)) return 'back';
+  if (/strafe|(left|right).*(run|walk|jog)|(run|walk|jog).*(left|right)/.test(n)) return 'strafe';
+  if (/idle|stand/.test(n)) return 'idle';
+  if (/sprint|run|jog/.test(n)) return 'run';
+  if (/shoot|fire|attack|aim|punch|cast/.test(n)) return 'fire';
   if (/throw/.test(n)) return 'throw';
-  if (/interact|pick|crouch|place/.test(n)) return 'deploy';
-  if (/death|die|dying|dead/.test(n)) return 'death';
-  if (/victory|cheer|dance|wave/.test(n)) return 'victory';
+  if (/interact|pick|crouch|place|plant|use/.test(n)) return 'deploy';
+  if (/death|die|dying|dead|defeat/.test(n)) return 'death';
+  if (/victory|cheer|dance|wave|yes|celebrat/.test(n)) return 'victory';
   return '';
+}
+// How good a match it is (looping game clips prefer "_Loop" clips, plain names win).
+function guessScore(name, g) {
+  const n = name.toLowerCase();
+  let s = 10 - Math.min(9, n.length / 6);
+  if (LOOPED.has(g)) { if (/loop/.test(n)) s += 6; if (/start|exit|end|enter|stop|land|break/.test(n)) s -= 8; }
+  else if (/loop/.test(n)) s -= 3;
+  if (g === 'idle' && /^idle(_loop)?$/.test(n)) s += 8;
+  if (/zombie|carry|phone|lantern|rail|shield|sword|farm|_no_|call|talk/.test(n)) s -= 4;
+  return s;
+}
+function bestPicks(names, taken = new Set()) {
+  const best = new Map();
+  names.forEach((nm, i) => {
+    const g = guessGameName(nm);
+    if (!g || taken.has(g)) return;
+    const sc = guessScore(nm, g);
+    if (!best.has(g) || sc > best.get(g).sc) best.set(g, { i, sc });
+  });
+  return new Map([...best].map(([g, v]) => [v.i, g]));
 }
 function guessGameNames() {
   const used = new Set([...S.game.values()].filter(Boolean));
-  for (const c of S.clips) {
-    if (S.game.get(c)) continue;
-    const g = guessGameName(c.name);
-    if (g && !used.has(g)) { S.game.set(c, g); used.add(g); }
-  }
+  const free = S.clips.filter((c) => !S.game.get(c));
+  for (const [i, g] of bestPicks(free.map((c) => c.name), used)) S.game.set(free[i], g);
 }
 function renderClips() {
   const box = $('clips');
@@ -674,81 +702,150 @@ function renderClips() {
   }
 }
 
-// ------------------------------------------------------------------ add animations from another rig
+// ------------------------------------------------------------------ add animations
+// From the rig template (copied straight across) or any other rigged file
+// (copied if it shares the skeleton, retargeted if not).
+function openPicker(label, src) {
+  const box = $('retarget');
+  if (!S.root || !S.skinned) { toast('Give the model a skeleton first (5 · Auto-rig).'); return; }
+  if (!src.clips.length) { toast('That file has no animations.'); return; }
+  const direct = rig.canCopyDirect(src.root);
+  let pairs = null;
+  if (!direct) {
+    pairs = autoMap(bonesOf(S.root), bonesOf(src.root));
+    if (pairs.size < 6) { toast(`Only ${pairs.size} bones matched by name, so these skeletons are too different to copy between.`, 4); return; }
+  }
+  box.innerHTML = `<b>${esc(label)}</b>: ${src.clips.length} clips, ${direct ? 'same skeleton (copied exactly)' : `${pairs.size} bones matched (retargeted)`}.
+    The likely game clips are ticked. <div class="row"><button id="pick-go" class="primary">IMPORT SELECTED</button><button id="pick-all">ALL</button><button id="pick-none">NONE</button><button id="pick-close">CLOSE</button></div><div class="list" id="pick"></div>`;
+  const pick = $('pick');
+  const taken = new Set([...S.game.values()].filter(Boolean));
+  const picks = bestPicks(src.clips.map((c) => c.name), taken);
+  src.clips.forEach((c, i) => {
+    const g = picks.get(i) || guessGameName(c.name);
+    const row = document.createElement('label');
+    row.className = 'item';
+    row.innerHTML = `<input type="checkbox" data-i="${i}" ${picks.has(i) ? 'checked' : ''}><span class="nm">${esc(c.name)} <small>${c.duration.toFixed(1)}s${g ? ` · ${g}` : ''}</small></span>`;
+    pick.appendChild(row);
+  });
+  $('pick-all').onclick = () => pick.querySelectorAll('input').forEach((i) => { i.checked = true; });
+  $('pick-none').onclick = () => pick.querySelectorAll('input').forEach((i) => { i.checked = false; });
+  $('pick-close').onclick = () => { box.innerHTML = ''; };
+  $('pick-go').onclick = async () => {
+    const chosen = [...pick.querySelectorAll('input:checked')].map((i) => src.clips[+i.dataset.i]);
+    if (!chosen.length) { toast('Tick at least one clip.'); return; }
+    play(null);
+    const inPlace = $('o-inplace').checked;
+    let n = 0;
+    for (const c of chosen) {
+      try {
+        const out = direct ? rig.copyClip(c, { inPlace })
+          : rig.withTemplateRest(() => retargetClip(src.root, c, S.root, { pairs }));
+        S.clips.push(out);
+        S.game.set(out, '');
+        n++;
+      } catch (err) { log(`${c.name}: ${err.message}`); }
+      await new Promise((r) => setTimeout(r, 0));   // keep the page responsive
+    }
+    guessGameNames();
+    box.innerHTML = `Imported ${n} clip${n === 1 ? '' : 's'} from ${esc(label)}.${direct ? '' : ' If arms look rotated, the two characters\' rest poses differ (T-pose vs A-pose).'}`;
+    renderAll();
+    toast(`Added ${n} animations`);
+  };
+  $('s-clips').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
 $('f-anim').addEventListener('change', async (e) => {
   const f = e.target.files && e.target.files[0];
   e.target.value = '';
   if (!f || !S.root) return;
-  const box = $('retarget');
   try {
     toast('Reading animations…');
     const src = await parseFile(f);
-    if (!src.clips.length) throw new Error('That file has no animations.');
-    const pairs = autoMap(bonesOf(S.root), bonesOf(src.root));
-    const total = bonesOf(S.root).length;
-    if (pairs.size < 6) throw new Error(`Only ${pairs.size} bones matched by name, so these skeletons are too different to copy between.`);
-    // Pick which clips to bring in (libraries can hold 100+).
-    box.innerHTML = `<b>${esc(f.name)}</b>: ${src.clips.length} clips, ${pairs.size} of ${total} bones matched.
-      Tick the ones you want, then import.<div class="list" id="pick"></div>
-      <div class="row"><button id="pick-go" class="primary">IMPORT SELECTED</button><button id="pick-none">CLEAR</button></div>`;
-    const pick = $('pick');
-    const taken = new Set([...S.game.values()].filter(Boolean));
-    src.clips.forEach((c, i) => {
-      const g = guessGameName(c.name);
-      const row = document.createElement('label');
-      row.className = 'item';
-      row.innerHTML = `<input type="checkbox" data-i="${i}" ${g && !taken.has(g) ? 'checked' : ''}><span class="nm">${esc(c.name)} <small>${c.duration.toFixed(1)}s${g ? ` · ${g}` : ''}</small></span>`;
-      if (g) taken.add(g);
-      pick.appendChild(row);
-    });
-    $('pick-none').onclick = () => pick.querySelectorAll('input').forEach((i) => { i.checked = false; });
-    $('pick-go').onclick = async () => {
-      const chosen = [...pick.querySelectorAll('input:checked')].map((i) => src.clips[+i.dataset.i]);
-      if (!chosen.length) { toast('Tick at least one clip.'); return; }
-      let n = 0;
-      for (const c of chosen) {
-        try {
-          const out = retargetClip(src.root, c, S.root, { pairs });
-          S.clips.push(out);
-          S.game.set(out, '');
-          n++;
-        } catch (err) { log(`${c.name}: ${err.message}`); }
-        await new Promise((r) => setTimeout(r, 0));   // keep the page responsive
-      }
-      guessGameNames();
-      box.innerHTML = `Imported ${n} clip${n === 1 ? '' : 's'} from ${esc(f.name)}. If arms look rotated, the two characters' rest poses differ (T-pose vs A-pose).`;
-      renderAll();
-      toast(`Added ${n} animations`);
-    };
+    openPicker(f.name, src);
   } catch (err) {
     console.error(err);
-    box.textContent = '';
     toast(err.message || String(err), 4);
   }
 });
 
-// ------------------------------------------------------------------ simplify (still models)
-$('o-simp').addEventListener('input', (e) => { $('o-simp-v').textContent = `${e.target.value}%`; });
+// ------------------------------------------------------------------ fewer triangles
+// Keeps every surviving vertex as it was (UVs, normals, skin weights), so
+// textures stay put and rigged models stay rigged.
+function renderSimp() {
+  const box = $('simp-presets');
+  box.innerHTML = '';
+  for (const [k, n] of [['Trooper', 8000], ['Weapon', 2000], ['Prop', 3000], ['Half', -0.5]]) {
+    const b = document.createElement('button');
+    b.className = 'chip';
+    b.textContent = n > 0 ? `${k} ${n / 1000}k` : k;
+    b.onclick = () => { $('o-simp').value = n > 0 ? n : Math.max(100, Math.round((S.root ? triCount(S.root) : 0) * -n)); };
+    box.appendChild(b);
+  }
+}
 $('b-simp').onclick = async () => {
-  if (S.skinned) return;
-  const keep = +$('o-simp').value / 100;
-  if (keep >= 1) return;
-  const { SimplifyModifier } = await import('three/addons/modifiers/SimplifyModifier.js');
-  const mod = new SimplifyModifier();
-  S.root.traverse((o) => {
-    if (!o.isMesh) return;
-    const count = o.geometry.attributes.position.count;
-    const remove = Math.floor(count * (1 - keep));
-    if (remove > 0) {
-      o.geometry = mod.modify(o.geometry, remove);
-      // The reduced mesh comes back as one piece, so keep one material for it.
-      if (Array.isArray(o.material) && !o.geometry.groups.length) o.material = o.material[0];
+  if (!S.root) return;
+  const total = triCount(S.root);
+  const target = Math.max(100, +$('o-simp').value || 0);
+  if (target >= total) { toast(`It already has ${total.toLocaleString()} triangles.`); return; }
+  if (PAINT.on) setPaintMode(false);
+  play(null);
+  $('b-simp').disabled = true;
+  try {
+    const meshes = [];
+    S.root.traverse((o) => { if (o.isMesh && !o.userData.isOutline && o.geometry.attributes.position) meshes.push(o); });
+    const t0 = performance.now();
+    for (const o of meshes) {
+      const g = o.geometry, pa = g.attributes.position, V = pa.count;
+      const index = g.index ? Uint32Array.from(g.index.array) : Uint32Array.from({ length: V }, (_, i) => i);
+      const T = index.length / 3;
+      const want = Math.max(4, Math.round((target * T) / total));
+      if (want >= T) continue;
+      const P = new Float32Array(V * 3);
+      for (let i = 0; i < V; i++) { P[i * 3] = pa.getX(i); P[i * 3 + 1] = pa.getY(i); P[i * 3 + 2] = pa.getZ(i); }
+      const r = await simplifyMesh(P, index, want, { onProgress: (n) => toast(`Reducing… ${n.toLocaleString()} triangles`, 3) });
+      // Material groups: which group each surviving triangle came from.
+      const groupOf = new Int32Array(T).fill(0);
+      g.groups.forEach((gr, gi) => { for (let t = Math.floor(gr.start / 3); t < Math.min(T, Math.floor((gr.start + gr.count) / 3)); t++) groupOf[t] = gi; });
+      const order = Array.from(r.tris.keys()).sort((a, b) => groupOf[r.tris[a]] - groupOf[r.tris[b]] || a - b);
+      const sorted = new Uint32Array(order.length * 3);
+      order.forEach((k, i) => { sorted[i * 3] = r.index[k * 3]; sorted[i * 3 + 1] = r.index[k * 3 + 1]; sorted[i * 3 + 2] = r.index[k * 3 + 2]; });
+      const { index: ix, keep } = compactVertices(sorted, V);
+      const ng = new THREE.BufferGeometry();
+      for (const [name, attr] of Object.entries(g.attributes)) {
+        const n = attr.itemSize, Arr = attr.array.constructor;
+        const out = new Arr(keep.length * n);
+        if (attr.isInterleavedBufferAttribute) {
+          const d = attr.data;
+          for (let i = 0; i < keep.length; i++) for (let c = 0; c < n; c++) out[i * n + c] = d.array[keep[i] * d.stride + attr.offset + c];
+        } else {
+          const src = attr.array;
+          for (let i = 0; i < keep.length; i++) for (let c = 0; c < n; c++) out[i * n + c] = src[keep[i] * n + c];
+        }
+        ng.setAttribute(name, new THREE.BufferAttribute(out, n, attr.normalized));
+      }
+      ng.setIndex(new THREE.BufferAttribute(keep.length > 65535 ? ix : new Uint16Array(ix), 1));
+      if (g.groups.length) {
+        let start = 0;
+        for (let gi = 0; gi < g.groups.length; gi++) {
+          let cnt = 0;
+          for (const k of order) if (groupOf[r.tris[k]] === gi) cnt++;
+          if (cnt) ng.addGroup(start * 3, cnt * 3, g.groups[gi].materialIndex);
+          start += cnt;
+        }
+      }
+      ng.computeBoundingBox(); ng.computeBoundingSphere();
+      o.geometry = ng;
+      if (o.isSkinnedMesh) { o.boundingBox = null; o.boundingSphere = null; }
     }
-  });
-  $('o-simp').value = 100; $('o-simp-v').textContent = '100%';
-  resetPaint(true);
-  renderAll();
-  toast('Reduced');
+    resetPaint(true);
+    if (rig) rig.onGeometryChanged();
+    renderAll();
+    toast(`Now ${triCount(S.root).toLocaleString()} triangles (${((performance.now() - t0) / 1000).toFixed(1)} s)`, 3);
+  } catch (err) {
+    console.error(err);
+    toast(`Reducing failed: ${err.message || err}`, 4);
+  } finally {
+    $('b-simp').disabled = false;
+  }
 };
 
 // ------------------------------------------------------------------ classes
@@ -802,7 +899,24 @@ $('b-export').onclick = async () => {
   try {
     play(null);
     const { GLTFExporter } = await import('three/addons/exporters/GLTFExporter.js');
-    const glb = await new Promise((res, rej) => new GLTFExporter().parse(S.root, res, rej, { binary: true, animations: exportClips(), onlyVisible: false }));
+    // Textures: game-sized, and only what the toon look uses (put back afterwards).
+    const size = +$('o-texsize').value || Infinity;
+    const lean = $('o-texlean').checked;
+    const undo = [];
+    for (const m of materialsOf(S.root)) {
+      if (lean) {
+        for (const k of ['normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'bumpMap', 'displacementMap']) if (m[k]) { undo.push([m, k, m[k]]); m[k] = null; }
+        if (m.metalness !== undefined) { undo.push([m, 'metalness', m.metalness], [m, 'roughness', m.roughness]); m.metalness = 0; m.roughness = 1; }
+      }
+      // Colour maps without see-through parts are much smaller as JPEG.
+      if (m.map && !m.transparent && !m.alphaTest) { undo.push([m.map.userData, 'mimeType', m.map.userData.mimeType]); m.map.userData.mimeType = 'image/jpeg'; }
+    }
+    let glb;
+    try {
+      glb = await new Promise((res, rej) => new GLTFExporter().parse(S.root, res, rej, { binary: true, animations: exportClips(), onlyVisible: false, maxTextureSize: size }));
+    } finally {
+      for (const [o, k, v] of undo.reverse()) o[k] = v;
+    }
     const name = ($('o-name').value || 'model').replace(/[^a-z0-9_-]+/gi, '_').toLowerCase();
     const file = new File([glb], `${name}.glb`, { type: 'model/gltf-binary' });
     renderManifest();
@@ -945,13 +1059,32 @@ function toast(t, secs = 2) {
 function log(t) { $('log').textContent += `${t}\n`; }
 function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 
+// ------------------------------------------------------------------ auto-rig panel
+rig = initRig({
+  $, S, camera, controls, canvas, parseFile, toast, play,
+  previewRoot: () => previewRoot,
+  renderAll: () => renderAll(),
+  stopPaint: () => { if (PAINT.on) setPaintMode(false); },
+  openPicker,
+  afterRig: () => {
+    S.skinned = true;
+    tagMeshes(S.root);
+    resetPaint(true);
+    $('o-kind').value = 'trooper';
+    $('b-anim').disabled = false;
+    renderAll(true);
+  },
+});
+renderSimp();
+
 const clock = new THREE.Clock();
 function loop() {
   const dt = Math.min(0.05, clock.getDelta());
   if (mixer) mixer.update(dt);
+  rig.tick();
   controls.update();
   renderer.render(scene, camera);
   requestAnimationFrame(loop);
 }
 loop();
-window.__lab = { S, PAINT, rebuildPreview, retargetClip, autoMap, objParts, paintTris, setPaintMode };
+window.__lab = { S, PAINT, rebuildPreview, retargetClip, autoMap, objParts, paintTris, setPaintMode, get rig() { return rig; }, openPicker };

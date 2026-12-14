@@ -1,4 +1,4 @@
-/* Spires: Dead Overcast — Asset Lab */
+/* Spires: Dead Overcast — PolyForge */
 :root { --ink: #10141c; --paper: #f4f1e8; --gold: #f2c14e; --cyan: #8fe9ff;
   --st: env(safe-area-inset-top, 0px); --sb: env(safe-area-inset-bottom, 0px); --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px); }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -52,6 +52,10 @@ pre#manifest-out { font-size: 10px; background: #fff; border: 2px solid var(--in
 #slot-edit { flex-wrap: wrap; }
 #slot-edit input[type=text] { width: 110px; }
 #slot-edit input[type=color] { width: 40px; height: 30px; border: 2px solid var(--ink); border-radius: 7px; padding: 0; background: #fff; }
+#rigbar { position: absolute; left: 50%; bottom: calc(10px + var(--sb)); transform: translateX(-50%); display: flex; gap: 6px; align-items: center; white-space: nowrap;
+  background: var(--paper); border: 2px solid var(--ink); border-radius: 10px; padding: 4px 6px; font-size: 12px; font-weight: 800; }
+.mlabel { position: absolute; pointer-events: none; font-size: 10px; font-weight: 900; color: #fff; text-shadow: 0 1px 2px #000, 0 0 3px #000; white-space: nowrap; }
+.mlabel.on { color: var(--gold); font-size: 12px; }
 .hidden { display: none !important; }
 code { font-size: 11px; background: rgba(16, 20, 28, 0.08); padding: 0 3px; border-radius: 4px; }
 @media (orientation: portrait) {
