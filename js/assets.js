@@ -299,9 +299,9 @@ export class ModelTrooper {
 let ASSETS = null;
 export function setAssets(a) { ASSETS = a; }
 export function getAssets() { return ASSETS; }
-export function makeTrooperModel(color) {
+export function makeTrooperModel(color, accent = null) {
   if (ASSETS && ['assault', 'scout', 'engineer', 'heavy'].some((c) => ASSETS.trooperFor(c))) {
     return new ModelTrooper(ASSETS, color);
   }
-  return new PlayerModel(color);
+  return new PlayerModel(color, accent);
 }

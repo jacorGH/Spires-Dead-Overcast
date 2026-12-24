@@ -38,14 +38,18 @@ jobs:
           for f in \
             loaders/GLTFLoader.js loaders/FBXLoader.js loaders/OBJLoader.js \
             exporters/GLTFExporter.js \
-            utils/BufferGeometryUtils.js utils/SkeletonUtils.js \
+            utils/BufferGeometryUtils.js utils/SkeletonUtils.js utils/TextureUtils.js \
             modifiers/SimplifyModifier.js \
             curves/NURBSCurve.js curves/NURBSUtils.js \
             libs/fflate.module.js libs/meshopt_decoder.module.js \
             controls/OrbitControls.js
           do
-            mkdir -p "$V/three/addons/$(dirname "$f")"
-            cp "/tmp/pkgs/three/examples/jsm/$f" "$V/three/addons/$f"
+            if [ -f "/tmp/pkgs/three/examples/jsm/$f" ]; then
+              mkdir -p "$V/three/addons/$(dirname "$f")"
+              cp "/tmp/pkgs/three/examples/jsm/$f" "$V/three/addons/$f"
+            else
+              echo "Not in this version (skipped): $f"
+            fi
           done
           cp /tmp/pkgs/peerjs/dist/peerjs.min.js "$V/peerjs/"
           cp /tmp/pkgs/peerjs/LICENSE "$V/peerjs/LICENSE.txt" 2>/dev/null || true

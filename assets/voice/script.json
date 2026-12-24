@@ -1,0 +1,1272 @@
+[
+ {
+  "file": "m0_walk.mp3",
+  "speaker": "Wren",
+  "text": "Left thumb moves. Drag the right side to look."
+ },
+ {
+  "file": "m0_walk2.mp3",
+  "speaker": "Wren",
+  "text": "Come to the edge. It won't bite."
+ },
+ {
+  "file": "m0_ski.mp3",
+  "speaker": "Wren",
+  "text": "Tap SKI. Point downhill. Do nothing else."
+ },
+ {
+  "file": "m0_ski2.mp3",
+  "speaker": "Wren",
+  "text": "Feel that? That's the whole secret."
+ },
+ {
+  "file": "m0_gate.mp3",
+  "speaker": "Wren",
+  "text": "Through the rings, Runner!"
+ },
+ {
+  "file": "m0_fast.mp3",
+  "speaker": "Wren",
+  "text": "Okay. You're not terrible."
+ },
+ {
+  "file": "m0_jet.mp3",
+  "speaker": "Wren",
+  "text": "Bridge is out. Hold JET before the edge."
+ },
+ {
+  "file": "m0_jet2.mp3",
+  "speaker": "Wren",
+  "text": "Jets add to speed. They don't replace it."
+ },
+ {
+  "file": "m0_shoot.mp3",
+  "speaker": "Moth (Odile Marsh)",
+  "text": "I hung up some balloons! Pop them."
+ },
+ {
+  "file": "m0_shoot2.mp3",
+  "speaker": "Moth (Odile Marsh)",
+  "text": "Hold FIRE to draw. Let go to shoot."
+ },
+ {
+  "file": "m0_shoot3.mp3",
+  "speaker": "Moth (Odile Marsh)",
+  "text": "My balloons! No, that's good. Well done."
+ },
+ {
+  "file": "m0_arm.mp3",
+  "speaker": "Captain Ines Varga",
+  "text": "That deck is a relay. Stand on it."
+ },
+ {
+  "file": "m0_arm2.mp3",
+  "speaker": "Captain Ines Varga",
+  "text": "Armed. Now stay close until it blows."
+ },
+ {
+  "file": "m0_arm3.mp3",
+  "speaker": "Captain Ines Varga",
+  "text": "That's the job. Six of those tomorrow."
+ },
+ {
+  "file": "m0_lift.mp3",
+  "speaker": "Bram Oduya",
+  "text": "My old lift still runs. Jump on the cable."
+ },
+ {
+  "file": "m0_lift2.mp3",
+  "speaker": "Bram Oduya",
+  "text": "Skis on, land on it, hold tight."
+ },
+ {
+  "file": "m0_hum.mp3",
+  "speaker": "Old Halley",
+  "text": "Everybody quiet. It heard the bang."
+ },
+ {
+  "file": "m0_run.mp3",
+  "speaker": "Old Halley",
+  "text": "It's behind you. RUN."
+ },
+ {
+  "file": "m0_run2.mp3",
+  "speaker": "Wren",
+  "text": "Don't look back! Shelter at the bottom!"
+ },
+ {
+  "file": "m0_run3.mp3",
+  "speaker": "Wren",
+  "text": "Go go go go go!"
+ },
+ {
+  "file": "m0_end.mp3",
+  "speaker": "Wren",
+  "text": "Ha! Did you SEE that? You're one of us."
+ },
+ {
+  "file": "m0_fall.mp3",
+  "speaker": "Wren",
+  "text": "Up you get. Everyone falls once."
+ },
+ {
+  "file": "m1_start.mp3",
+  "speaker": "Captain Ines Varga",
+  "text": "Seventy tickets. Seventy people. Spend them carefully."
+ },
+ {
+  "file": "m1_start2.mp3",
+  "speaker": "Wren",
+  "text": "Off the hill, skis on, go!"
+ },
+ {
+  "file": "m1_arm.mp3",
+  "speaker": "Moth (Odile Marsh)",
+  "text": "Charge is hot! Keep them off it!"
+ },
+ {
+  "file": "m1_first.mp3",
+  "speaker": "Bram Oduya",
+  "text": "One down. Didn't hurt a bit."
+ },
+ {
+  "file": "m1_s2.mp3",
+  "speaker": "Captain Ines Varga",
+  "text": "First line's broken. Push on."
+ },
+ {
+  "file": "m1_shrike.mp3",
+  "speaker": "Old Halley",
+  "text": "Things dropping out of the cloud. Shrikes."
+ },
+ {
+  "file": "m1_shrike2.mp3",
+  "speaker": "Wren",
+  "text": "They dive straight. Shoot them when they do!"
+ },
+ {
+  "file": "m1_s3.mp3",
+  "speaker": "Captain Ines Varga",
+  "text": "Last line. The fortress is just beyond."
+ },
+ {
+  "file": "m1_listen.mp3",
+  "speaker": "Old Halley",
+  "text": "The cloud is listening. I don't like it."
+ },
+ {
+  "file": "m1_listen2.mp3",
+  "speaker": "Old Halley",
+  "text": "It's aiming at YOU now. Move!"
+ },
+ {
+  "file": "m1_lantern.mp3",
+  "speaker": "Moth (Odile Marsh)",
+  "text": "That floating thing is calling the strikes!"
+ },
+ {
+  "file": "m1_lantern2.mp3",
+  "speaker": "Moth (Odile Marsh)",
+  "text": "Pop the Lantern and they'll miss!"
+ },
+ {
+  "file": "m1_low.mp3",
+  "speaker": "Captain Ines Varga",
+  "text": "Twenty tickets left. I know all twenty."
+ },
+ {
+  "file": "m1_end.mp3",
+  "speaker": "Captain Ines Varga",
+  "text": "All of them down. Come home."
+ },
+ {
+  "file": "m1_lose.mp3",
+  "speaker": "Captain Ines Varga",
+  "text": "Pull back. That's an order. We try again."
+ },
+ {
+  "file": "m2_start.mp3",
+  "speaker": "Captain Ines Varga",
+  "text": "Here they come. Hold what we took."
+ },
+ {
+  "file": "m2_start2.mp3",
+  "speaker": "Moth (Odile Marsh)",
+  "text": "Turret on the LEFT. Remember the left."
+ },
+ {
+  "file": "m2_armed.mp3",
+  "speaker": "Tarn",
+  "text": "Charge planted! Somebody get on it!"
+ },
+ {
+  "file": "m2_disarm.mp3",
+  "speaker": "Bram Oduya",
+  "text": "There. Back to sleep."
+ },
+ {
+  "file": "m2_bulwark.mp3",
+  "speaker": "Wren",
+  "text": "Shield up front! Go round him!"
+ },
+ {
+  "file": "m2_kase1.mp3",
+  "speaker": "Warden-Marshal Teodor Kase",
+  "text": "This is Marshal Kase. You must be cold."
+ },
+ {
+  "file": "m2_kase2.mp3",
+  "speaker": "Warden-Marshal Teodor Kase",
+  "text": "Put down your weapons and be still."
+ },
+ {
+  "file": "m2_kase3.mp3",
+  "speaker": "Warden-Marshal Teodor Kase",
+  "text": "No one is struck in my valley. No one."
+ },
+ {
+  "file": "m2_tarn1.mp3",
+  "speaker": "Tarn",
+  "text": "My sister's there. Her kids are there."
+ },
+ {
+  "file": "m2_tarn2.mp3",
+  "speaker": "Tarn",
+  "text": "I'm sorry. I'm so tired of running."
+ },
+ {
+  "file": "m2_wren.mp3",
+  "speaker": "Wren",
+  "text": "Tarn? Tarn! What are you DOING?"
+ },
+ {
+  "file": "m2_varga.mp3",
+  "speaker": "Captain Ines Varga",
+  "text": "Let him go. Nobody shoots. Let him go."
+ },
+ {
+  "file": "m2_harrow.mp3",
+  "speaker": "Old Halley",
+  "text": "Something heavy. Walking. Three legs."
+ },
+ {
+  "file": "m2_harrow2.mp3",
+  "speaker": "Moth (Odile Marsh)",
+  "text": "It's a Harrow! Break a leg, hit the core!"
+ },
+ {
+  "file": "m2_harrow3.mp3",
+  "speaker": "Bram Oduya",
+  "text": "Come on then, you great table."
+ },
+ {
+  "file": "m2_harrowdown.mp3",
+  "speaker": "Wren",
+  "text": "It's DOWN! We knocked down a building!"
+ },
+ {
+  "file": "m2_low.mp3",
+  "speaker": "Captain Ines Varga",
+  "text": "They're nearly spent. Hold on."
+ },
+ {
+  "file": "m2_end.mp3",
+  "speaker": "Captain Ines Varga",
+  "text": "They're leaving. We held."
+ },
+ {
+  "file": "m2_lose.mp3",
+  "speaker": "Captain Ines Varga",
+  "text": "We've lost the line. Everyone out. Everyone."
+ },
+ {
+  "file": "m3_start.mp3",
+  "speaker": "Captain Ines Varga",
+  "text": "This is the one that matters."
+ },
+ {
+  "file": "m3_start2.mp3",
+  "speaker": "Old Halley",
+  "text": "I can feel it in my teeth from here."
+ },
+ {
+  "file": "m3_snipe.mp3",
+  "speaker": "Wren",
+  "text": "Laser! When it stops moving, you move!"
+ },
+ {
+  "file": "m3_s2.mp3",
+  "speaker": "Bram Oduya",
+  "text": "Halfway. My knees say more than halfway."
+ },
+ {
+  "file": "m3_harrow.mp3",
+  "speaker": "Moth (Odile Marsh)",
+  "text": "Harrow on the ridge! Legs first!"
+ },
+ {
+  "file": "m3_s3.mp3",
+  "speaker": "Captain Ines Varga",
+  "text": "There's the anchor. Bring it down."
+ },
+ {
+  "file": "m3_kase.mp3",
+  "speaker": "Warden-Marshal Teodor Kase",
+  "text": "You don't know what you're letting in."
+ },
+ {
+  "file": "m3_react.mp3",
+  "speaker": "Moth (Odile Marsh)",
+  "text": "You can shoot it OR arm it. Both is good."
+ },
+ {
+  "file": "m3_break.mp3",
+  "speaker": "Old Halley",
+  "text": "It stopped. The hum. It stopped."
+ },
+ {
+  "file": "m3_light.mp3",
+  "speaker": "Bram Oduya",
+  "text": "Oh."
+ },
+ {
+  "file": "m3_light2.mp3",
+  "speaker": "Wren",
+  "text": "What is that? What IS that?"
+ },
+ {
+  "file": "m3_light3.mp3",
+  "speaker": "Bram Oduya",
+  "text": "That's the sun, little bird."
+ },
+ {
+  "file": "m3_lose.mp3",
+  "speaker": "Captain Ines Varga",
+  "text": "Back to the hill. It'll still be there tomorrow."
+ },
+ {
+  "file": "m4_start.mp3",
+  "speaker": "Captain Ines Varga",
+  "text": "Inside the light, nothing falls. Stay in it."
+ },
+ {
+  "file": "m4_start2.mp3",
+  "speaker": "Bram Oduya",
+  "text": "Smell that? That's grass getting warm."
+ },
+ {
+  "file": "m4_lift.mp3",
+  "speaker": "Moth (Odile Marsh)",
+  "text": "The summit lift links all three relays!"
+ },
+ {
+  "file": "m4_shrike.mp3",
+  "speaker": "Old Halley",
+  "text": "Shrikes. They don't like the light either."
+ },
+ {
+  "file": "m4_edge.mp3",
+  "speaker": "Old Halley",
+  "text": "The cloud's eating in from the edges."
+ },
+ {
+  "file": "m4_calm1.mp3",
+  "speaker": "Wren",
+  "text": "They've stopped. Why have they stopped?"
+ },
+ {
+  "file": "m4_calm2.mp3",
+  "speaker": "Captain Ines Varga",
+  "text": "Hold your fire. Everyone. Hold."
+ },
+ {
+  "file": "m4_calm3.mp3",
+  "speaker": "Bram Oduya",
+  "text": "They're looking up."
+ },
+ {
+  "file": "m4_calm4.mp3",
+  "speaker": "Warden-Marshal Teodor Kase",
+  "text": "I had forgotten the colour."
+ },
+ {
+  "file": "m4_calm5.mp3",
+  "speaker": "Warden-Marshal Teodor Kase",
+  "text": "Wardens. Eyes down. ...Eyes down."
+ },
+ {
+  "file": "m4_over1.mp3",
+  "speaker": "Old Halley",
+  "text": "That's not them. That's not the Tithe!"
+ },
+ {
+  "file": "m4_over2.mp3",
+  "speaker": "Old Halley",
+  "text": "It's sending its own things!"
+ },
+ {
+  "file": "m4_burr.mp3",
+  "speaker": "Wren",
+  "text": "Spiky ones! Downhill! They're FAST!"
+ },
+ {
+  "file": "m4_kase.mp3",
+  "speaker": "Warden-Marshal Teodor Kase",
+  "text": "Marshal to all Wardens. Fall back. Now."
+ },
+ {
+  "file": "m4_harrow.mp3",
+  "speaker": "Moth (Odile Marsh)",
+  "text": "Harrow! In the light! It's smoking!"
+ },
+ {
+  "file": "m4_last.mp3",
+  "speaker": "Captain Ines Varga",
+  "text": "One more minute. Give me one more minute."
+ },
+ {
+  "file": "m4_end.mp3",
+  "speaker": "Bram Oduya",
+  "text": "Look at that. It stayed."
+ },
+ {
+  "file": "m4_lose.mp3",
+  "speaker": "Captain Ines Varga",
+  "text": "It's closing. No. Get clear, get clear!"
+ },
+ {
+  "file": "m5_start.mp3",
+  "speaker": "Captain Ines Varga",
+  "text": "Convoy's ahead. Three engines. Take them off."
+ },
+ {
+  "file": "m5_start2.mp3",
+  "speaker": "Wren",
+  "text": "It's ALL ice! I love it! I love this road!"
+ },
+ {
+  "file": "m5_shrike.mp3",
+  "speaker": "Old Halley",
+  "text": "Shrikes over the canyon."
+ },
+ {
+  "file": "m5_eng1.mp3",
+  "speaker": "Moth (Odile Marsh)",
+  "text": "One engine! It's slowing!"
+ },
+ {
+  "file": "m5_eng2.mp3",
+  "speaker": "Moth (Odile Marsh)",
+  "text": "Two! It's limping!"
+ },
+ {
+  "file": "m5_eng3.mp3",
+  "speaker": "Wren",
+  "text": "Dead in the road! Grab the core!"
+ },
+ {
+  "file": "m5_far.mp3",
+  "speaker": "Captain Ines Varga",
+  "text": "It's nearly through the last gate. Hurry."
+ },
+ {
+  "file": "m5_core.mp3",
+  "speaker": "Moth (Odile Marsh)",
+  "text": "Careful, it's... oh. It's warm."
+ },
+ {
+  "file": "m5_core2.mp3",
+  "speaker": "Old Halley",
+  "text": "The strikes just turned. All of them."
+ },
+ {
+  "file": "m5_core3.mp3",
+  "speaker": "Old Halley",
+  "text": "It knows who's holding it. Pass it on!"
+ },
+ {
+  "file": "m5_throw.mp3",
+  "speaker": "Wren",
+  "text": "Throw it! It skis! Chase it!"
+ },
+ {
+  "file": "m5_kase.mp3",
+  "speaker": "Warden-Marshal Teodor Kase",
+  "text": "Put that down. You have no idea. Put it down."
+ },
+ {
+  "file": "m5_gate.mp3",
+  "speaker": "Bram Oduya",
+  "text": "Last gate. All downhill from here."
+ },
+ {
+  "file": "m5_end.mp3",
+  "speaker": "Captain Ines Varga",
+  "text": "Core's aboard. Good work, all of you."
+ },
+ {
+  "file": "m5_lose.mp3",
+  "speaker": "Captain Ines Varga",
+  "text": "It's gone. Regroup at the top."
+ },
+ {
+  "file": "m6_start.mp3",
+  "speaker": "Wren",
+  "text": "Took your time. I've been bleeding on the upholstery."
+ },
+ {
+  "file": "m6_start2.mp3",
+  "speaker": "Captain Ines Varga",
+  "text": "Evac is minutes out. Nothing touches her."
+ },
+ {
+  "file": "m6_moth.mp3",
+  "speaker": "Moth (Odile Marsh)",
+  "text": "I've got two turrets up. Both are lefts."
+ },
+ {
+  "file": "m6_south.mp3",
+  "speaker": "Old Halley",
+  "text": "South pass. They're coming from both sides."
+ },
+ {
+  "file": "m6_snipe.mp3",
+  "speaker": "Bram Oduya",
+  "text": "Longsights on the ridges. Mind the red line."
+ },
+ {
+  "file": "m6_wren1.mp3",
+  "speaker": "Wren",
+  "text": "What's it look like out there?"
+ },
+ {
+  "file": "m6_wren2.mp3",
+  "speaker": "Bram Oduya",
+  "text": "Orange. All of it. Like a peach."
+ },
+ {
+  "file": "m6_wren3.mp3",
+  "speaker": "Wren",
+  "text": "I've never seen a peach."
+ },
+ {
+  "file": "m6_tarn1.mp3",
+  "speaker": "Tarn",
+  "text": "It's Tarn. I'm on the north line."
+ },
+ {
+  "file": "m6_tarn2.mp3",
+  "speaker": "Tarn",
+  "text": "I can't stop them. But I can miss."
+ },
+ {
+  "file": "m6_burr.mp3",
+  "speaker": "Moth (Odile Marsh)",
+  "text": "Burrs! Rolling! Hundreds! Well, ten!"
+ },
+ {
+  "file": "m6_half.mp3",
+  "speaker": "Captain Ines Varga",
+  "text": "Halfway there. I can see your smoke."
+ },
+ {
+  "file": "m6_low.mp3",
+  "speaker": "Wren",
+  "text": "The wall's gone. I can see outside. Hi."
+ },
+ {
+  "file": "m6_near.mp3",
+  "speaker": "Captain Ines Varga",
+  "text": "One minute. Get her ready to move."
+ },
+ {
+  "file": "m6_carry.mp3",
+  "speaker": "Captain Ines Varga",
+  "text": "I'm down on the pad. Bring her to me."
+ },
+ {
+  "file": "m6_carry2.mp3",
+  "speaker": "Wren",
+  "text": "If you throw me I will haunt you."
+ },
+ {
+  "file": "m6_bram1.mp3",
+  "speaker": "Bram Oduya",
+  "text": "Go on. I'll mind the door."
+ },
+ {
+  "file": "m6_bram2.mp3",
+  "speaker": "Moth (Odile Marsh)",
+  "text": "Bram, your pack's on fire!"
+ },
+ {
+  "file": "m6_bram3.mp3",
+  "speaker": "Bram Oduya",
+  "text": "Then I'd better not jump. GO."
+ },
+ {
+  "file": "m6_aboard.mp3",
+  "speaker": "Captain Ines Varga",
+  "text": "She's aboard. Bram! BRAM!"
+ },
+ {
+  "file": "m6_end.mp3",
+  "speaker": "Bram Oduya",
+  "text": "Coming, Captain. Walking. Haven't done that in years."
+ },
+ {
+  "file": "m6_lose.mp3",
+  "speaker": "Captain Ines Varga",
+  "text": "Wren? Wren, answer me."
+ },
+ {
+  "file": "m7_start.mp3",
+  "speaker": "Wren",
+  "text": "Two jammers, one either side. Do the near one first."
+ },
+ {
+  "file": "m7_start2.mp3",
+  "speaker": "Moth (Odile Marsh)",
+  "text": "Cold! Cold cold cold. Why is it always cold?"
+ },
+ {
+  "file": "m7_jam.mp3",
+  "speaker": "Sela Morrow",
+  "text": "One down. They're asking me what's happening."
+ },
+ {
+  "file": "m7_jam2.mp3",
+  "speaker": "Sela Morrow",
+  "text": "That's both. The door's open. Hurry."
+ },
+ {
+  "file": "m7_lab.mp3",
+  "speaker": "Sela Morrow",
+  "text": "You came. I wasn't sure anyone would."
+ },
+ {
+  "file": "m7_lab2.mp3",
+  "speaker": "Sela Morrow",
+  "text": "Take the plans. If I fall, don't stop."
+ },
+ {
+  "file": "m7_lab3.mp3",
+  "speaker": "Wren",
+  "text": "Oh, we don't. It's sort of our thing."
+ },
+ {
+  "file": "m7_run.mp3",
+  "speaker": "Sela Morrow",
+  "text": "The Spires drink heat. All of it. From the ground."
+ },
+ {
+  "file": "m7_run2.mp3",
+  "speaker": "Sela Morrow",
+  "text": "Every safe valley is freezing solid."
+ },
+ {
+  "file": "m7_run3.mp3",
+  "speaker": "Moth (Odile Marsh)",
+  "text": "They told people it was SAFE."
+ },
+ {
+  "file": "m7_run4.mp3",
+  "speaker": "Sela Morrow",
+  "text": "I told people it was safe."
+ },
+ {
+  "file": "m7_kase.mp3",
+  "speaker": "Warden-Marshal Teodor Kase",
+  "text": "Miss Morrow. Come home. Please."
+ },
+ {
+  "file": "m7_rest.mp3",
+  "speaker": "Captain Ines Varga",
+  "text": "Lift's at the bottom. Nearly there."
+ },
+ {
+  "file": "m7_kase2.mp3",
+  "speaker": "Warden-Marshal Teodor Kase",
+  "text": "Then I'm sorry. Bring the mountain down."
+ },
+ {
+  "file": "m7_ava.mp3",
+  "speaker": "Old Halley",
+  "text": "That's not thunder. That's SNOW."
+ },
+ {
+  "file": "m7_ava2.mp3",
+  "speaker": "Wren",
+  "text": "Avalanche! Straight down! Don't turn!"
+ },
+ {
+  "file": "m7_ava3.mp3",
+  "speaker": "Wren",
+  "text": "Faster! It's right on your heels!"
+ },
+ {
+  "file": "m7_end.mp3",
+  "speaker": "Sela Morrow",
+  "text": "I've never gone that fast in my life."
+ },
+ {
+  "file": "m7_end2.mp3",
+  "speaker": "Wren",
+  "text": "Oh, I LIKE her."
+ },
+ {
+  "file": "m7_lose.mp3",
+  "speaker": "Captain Ines Varga",
+  "text": "Signal's gone. Go again. We go again."
+ },
+ {
+  "file": "m8_start.mp3",
+  "speaker": "Sela Morrow",
+  "text": "Message is running. It needs all three relays."
+ },
+ {
+  "file": "m8_start2.mp3",
+  "speaker": "Captain Ines Varga",
+  "text": "Mind the houses. Mind the people in them."
+ },
+ {
+  "file": "m8_msg1.mp3",
+  "speaker": "Sela Morrow",
+  "text": "\"My name is Sela. I built the thing above you.\""
+ },
+ {
+  "file": "m8_msg2.mp3",
+  "speaker": "Sela Morrow",
+  "text": "\"It is not a roof. It is a mouth.\""
+ },
+ {
+  "file": "m8_msg3.mp3",
+  "speaker": "Sela Morrow",
+  "text": "\"The lake used to be water. Ask your parents.\""
+ },
+ {
+  "file": "m8_msg4.mp3",
+  "speaker": "Sela Morrow",
+  "text": "\"You have three winters. You can walk. Please walk.\""
+ },
+ {
+  "file": "m8_doors.mp3",
+  "speaker": "Moth (Odile Marsh)",
+  "text": "Doors are opening. Look. Doors are opening!"
+ },
+ {
+  "file": "m8_walk.mp3",
+  "speaker": "Bram Oduya",
+  "text": "They're leaving. They're carrying the candles."
+ },
+ {
+  "file": "m8_kase.mp3",
+  "speaker": "Warden-Marshal Teodor Kase",
+  "text": "Do not listen. Stay in your homes. Be still!"
+ },
+ {
+  "file": "m8_tarn1.mp3",
+  "speaker": "Tarn",
+  "text": "Red squad, this is Tarn. That's my sister out there."
+ },
+ {
+  "file": "m8_tarn2.mp3",
+  "speaker": "Tarn",
+  "text": "I'm changing coats. Who's with me?"
+ },
+ {
+  "file": "m8_tarn3.mp3",
+  "speaker": "Captain Ines Varga",
+  "text": "Hold fire on Tarn! He's ours! He's OURS!"
+ },
+ {
+  "file": "m8_tarn4.mp3",
+  "speaker": "Wren",
+  "text": "You owe me two soups, you absolute..."
+ },
+ {
+  "file": "m8_kase2.mp3",
+  "speaker": "Warden-Marshal Teodor Kase",
+  "text": "I gave them eleven years. ELEVEN YEARS."
+ },
+ {
+  "file": "m8_duel.mp3",
+  "speaker": "Old Halley",
+  "text": "It's Kase. He's coming himself."
+ },
+ {
+  "file": "m8_duel2.mp3",
+  "speaker": "Warden-Marshal Teodor Kase",
+  "text": "Then I'll stop you with my own hands."
+ },
+ {
+  "file": "m8_yield1.mp3",
+  "speaker": "Warden-Marshal Teodor Kase",
+  "text": "...The lake. I taught her to swim in that lake."
+ },
+ {
+  "file": "m8_yield2.mp3",
+  "speaker": "Captain Ines Varga",
+  "text": "Teodor. It's over. Look at them. They're moving."
+ },
+ {
+  "file": "m8_yield3.mp3",
+  "speaker": "Warden-Marshal Teodor Kase",
+  "text": "Wardens. Stand down. Open the south road."
+ },
+ {
+  "file": "m8_end.mp3",
+  "speaker": "Sela Morrow",
+  "text": "It played to the end. Somebody's singing."
+ },
+ {
+  "file": "m8_lose.mp3",
+  "speaker": "Captain Ines Varga",
+  "text": "The signal's dead. Get the people clear."
+ },
+ {
+  "file": "m9_start.mp3",
+  "speaker": "Captain Ines Varga",
+  "text": "One mountain. One road. Up."
+ },
+ {
+  "file": "m9_start2.mp3",
+  "speaker": "Moth (Odile Marsh)",
+  "text": "The vents blow straight up! Ride them!"
+ },
+ {
+  "file": "m9_arm.mp3",
+  "speaker": "Sela Morrow",
+  "text": "Those relays feed the root. Cut them all."
+ },
+ {
+  "file": "m9_r1.mp3",
+  "speaker": "Bram Oduya",
+  "text": "First ring. Lovely view of nothing."
+ },
+ {
+  "file": "m9_r2.mp3",
+  "speaker": "Old Halley",
+  "text": "It's stopped humming. It's holding its breath."
+ },
+ {
+  "file": "m9_harrow.mp3",
+  "speaker": "Moth (Odile Marsh)",
+  "text": "Harrow on the road! It's a BIG one!"
+ },
+ {
+  "file": "m9_r2done.mp3",
+  "speaker": "Wren",
+  "text": "You're nearly in the cloud. Nobody's ever been."
+ },
+ {
+  "file": "m9_cloud.mp3",
+  "speaker": "Wren",
+  "text": "What's it like? Runner? What's up there?"
+ },
+ {
+  "file": "m9_above.mp3",
+  "speaker": "Bram Oduya",
+  "text": "She can't hear you. Go and look for her."
+ },
+ {
+  "file": "m9_above2.mp3",
+  "speaker": "Old Halley",
+  "text": "Sky. That's sky on your camera. Above it."
+ },
+ {
+  "file": "m9_boss.mp3",
+  "speaker": "Sela Morrow",
+  "text": "That's the root. Three locks, then the heart."
+ },
+ {
+  "file": "m9_boss2.mp3",
+  "speaker": "Sela Morrow",
+  "text": "The beams sweep round. Ski with them!"
+ },
+ {
+  "file": "m9_lock1.mp3",
+  "speaker": "Sela Morrow",
+  "text": "One lock!"
+ },
+ {
+  "file": "m9_lock2.mp3",
+  "speaker": "Sela Morrow",
+  "text": "Two! It's waking up properly now."
+ },
+ {
+  "file": "m9_help1.mp3",
+  "speaker": "Old Halley",
+  "text": "Contacts on the road. Red ones. Dozens."
+ },
+ {
+  "file": "m9_help2.mp3",
+  "speaker": "Warden-Marshal Teodor Kase",
+  "text": "Kestrel Squad. This is Kase. We're behind you."
+ },
+ {
+  "file": "m9_help3.mp3",
+  "speaker": "Warden-Marshal Teodor Kase",
+  "text": "I mean that kindly."
+ },
+ {
+  "file": "m9_lock3.mp3",
+  "speaker": "Sela Morrow",
+  "text": "That's all three! Hit the heart!"
+ },
+ {
+  "file": "m9_heart.mp3",
+  "speaker": "Moth (Odile Marsh)",
+  "text": "It's cracking! Everything you've got!"
+ },
+ {
+  "file": "m9_break.mp3",
+  "speaker": "Sela Morrow",
+  "text": "The root's cut. But the clamp won't stay open."
+ },
+ {
+  "file": "m9_kase1.mp3",
+  "speaker": "Warden-Marshal Teodor Kase",
+  "text": "Somebody has to stand still for this one."
+ },
+ {
+  "file": "m9_kase2.mp3",
+  "speaker": "Captain Ines Varga",
+  "text": "Teodor. Don't."
+ },
+ {
+  "file": "m9_kase3.mp3",
+  "speaker": "Warden-Marshal Teodor Kase",
+  "text": "Run, Ridgerunner. You're good at it."
+ },
+ {
+  "file": "m9_run.mp3",
+  "speaker": "Wren",
+  "text": "The whole Spire's coming down! MOVE!"
+ },
+ {
+  "file": "m9_run2.mp3",
+  "speaker": "Old Halley",
+  "text": "Down the road, off the edge, don't stop!"
+ },
+ {
+  "file": "m9_run3.mp3",
+  "speaker": "Wren",
+  "text": "Off the edge! Now! Trust me!"
+ },
+ {
+  "file": "m9_out.mp3",
+  "speaker": "Captain Ines Varga",
+  "text": "Keep going. Keep going. Keep going."
+ },
+ {
+  "file": "m9_quiet.mp3",
+  "speaker": "Old Halley",
+  "text": "Runner. Listen."
+ },
+ {
+  "file": "m9_quiet2.mp3",
+  "speaker": "Old Halley",
+  "text": "Nothing. There's nothing up there."
+ },
+ {
+  "file": "m9_stop.mp3",
+  "speaker": "Old Halley",
+  "text": "You can stop now."
+ },
+ {
+  "file": "m9_still.mp3",
+  "speaker": "Bram Oduya",
+  "text": "Just stand there a minute. It's all right."
+ },
+ {
+  "file": "m9_still2.mp3",
+  "speaker": "Captain Ines Varga",
+  "text": "All of them. I got all of them back."
+ },
+ {
+  "file": "m9_lose.mp3",
+  "speaker": "Captain Ines Varga",
+  "text": "Come down. Breathe. Then up again."
+ },
+ {
+  "file": "ll_start.mp3",
+  "speaker": "Moth (Odile Marsh)",
+  "text": "Lamp's lit. Keep it that way."
+ },
+ {
+  "file": "ll_wave.mp3",
+  "speaker": "Old Halley",
+  "text": "More of them. Getting louder."
+ },
+ {
+  "file": "ll_low.mp3",
+  "speaker": "Moth (Odile Marsh)",
+  "text": "The lamp's going out! Embers! Bring embers!"
+ },
+ {
+  "file": "ll_boss.mp3",
+  "speaker": "Old Halley",
+  "text": "Something big. You'll know it when you see it."
+ },
+ {
+  "file": "ll_end.mp3",
+  "speaker": "Bram Oduya",
+  "text": "It went dark. But it burned a good long while."
+ },
+ {
+  "file": "co_start.mp3",
+  "speaker": "Captain Ines Varga",
+  "text": "Contract work. Same rules: come back."
+ },
+ {
+  "file": "co_end.mp3",
+  "speaker": "Captain Ines Varga",
+  "text": "Paid in full. Get some soup."
+ },
+ {
+  "file": "bark-midair-0.mp3",
+  "speaker": "Wren",
+  "text": "Midair! Okay. OKAY."
+ },
+ {
+  "file": "bark-midair-1.mp3",
+  "speaker": "Moth (Odile Marsh)",
+  "text": "Did everyone SEE that?"
+ },
+ {
+  "file": "bark-midair-2.mp3",
+  "speaker": "Bram Oduya",
+  "text": "Like swatting a goose."
+ },
+ {
+  "file": "bark-midair-3.mp3",
+  "speaker": "Wren",
+  "text": "Fine. That was better than mine."
+ },
+ {
+  "file": "bark-slam-0.mp3",
+  "speaker": "Wren",
+  "text": "You just hit him with YOURSELF."
+ },
+ {
+  "file": "bark-slam-1.mp3",
+  "speaker": "Bram Oduya",
+  "text": "That's one way to say hello."
+ },
+ {
+  "file": "bark-slam-2.mp3",
+  "speaker": "Moth (Odile Marsh)",
+  "text": "Please don't bend the skis."
+ },
+ {
+  "file": "bark-multi-0.mp3",
+  "speaker": "Bram Oduya",
+  "text": "Leave some for the rest of us."
+ },
+ {
+  "file": "bark-multi-1.mp3",
+  "speaker": "Wren",
+  "text": "Show-off."
+ },
+ {
+  "file": "bark-multi-2.mp3",
+  "speaker": "Captain Ines Varga",
+  "text": "Good. Again."
+ },
+ {
+  "file": "bark-sunrun-0.mp3",
+  "speaker": "Bram Oduya",
+  "text": "You're glowing, friend."
+ },
+ {
+  "file": "bark-sunrun-1.mp3",
+  "speaker": "Wren",
+  "text": "GO GO GO GO!"
+ },
+ {
+  "file": "bark-sunrun-2.mp3",
+  "speaker": "Old Halley",
+  "text": "I can hear you from the station!"
+ },
+ {
+  "file": "bark-low-0.mp3",
+  "speaker": "Moth (Odile Marsh)",
+  "text": "You're leaking! Find a station!"
+ },
+ {
+  "file": "bark-low-1.mp3",
+  "speaker": "Bram Oduya",
+  "text": "Take a breath. Behind something."
+ },
+ {
+  "file": "bark-low-2.mp3",
+  "speaker": "Captain Ines Varga",
+  "text": "You are on my list, Runner. Stay on it."
+ },
+ {
+  "file": "bark-fast-0.mp3",
+  "speaker": "Wren",
+  "text": "Two hundred! Now we're skiing."
+ },
+ {
+  "file": "bark-fast-1.mp3",
+  "speaker": "Old Halley",
+  "text": "Nothing up there can hit that."
+ },
+ {
+  "file": "bark-down-0.mp3",
+  "speaker": "Captain Ines Varga",
+  "text": "Up. You're all right. Up."
+ },
+ {
+  "file": "bark-down-1.mp3",
+  "speaker": "Bram Oduya",
+  "text": "Shake it off. Slowly."
+ },
+ {
+  "file": "bark-down-2.mp3",
+  "speaker": "Wren",
+  "text": "I'll pretend I didn't see that."
+ },
+ {
+  "file": "bark-clean-0.mp3",
+  "speaker": "Wren",
+  "text": "Clean landing. Look at you."
+ },
+ {
+  "file": "bark-clean-1.mp3",
+  "speaker": "Bram Oduya",
+  "text": "Smooth as butter. You remember butter?"
+ },
+ {
+  "file": "bark-strike-0.mp3",
+  "speaker": "Old Halley",
+  "text": "Strike. Red ring. Out of it!"
+ },
+ {
+  "file": "bark-strike-1.mp3",
+  "speaker": "Old Halley",
+  "text": "That one was meant for you."
+ },
+ {
+  "file": "bark-lamp-0.mp3",
+  "speaker": "Moth (Odile Marsh)",
+  "text": "The lamp ate a strike! It ATE it!"
+ },
+ {
+  "file": "bark-lamp-1.mp3",
+  "speaker": "Old Halley",
+  "text": "Swallowed whole. Marvellous."
+ },
+ {
+  "file": "cut-intro-0.mp3",
+  "speaker": "Narrator",
+  "text": "The Reach used to have a sky."
+ },
+ {
+  "file": "cut-intro-1.mp3",
+  "speaker": "Narrator",
+  "text": "Eleven years ago something settled into the clouds, and sealed it shut."
+ },
+ {
+  "file": "cut-intro-2.mp3",
+  "speaker": "Narrator",
+  "text": "It nailed the cloud to the ground with towers. We called them Spires."
+ },
+ {
+  "file": "cut-intro-3.mp3",
+  "speaker": "Narrator",
+  "text": "Under the lid, whatever stands still is struck. Towns that stopped moving were gone by morning."
+ },
+ {
+  "file": "cut-intro-4.mp3",
+  "speaker": "Narrator",
+  "text": "Some people made a deal. Live in a Spire's shadow. Be still. Be safe. They call it Stillness."
+ },
+ {
+  "file": "cut-intro-5.mp3",
+  "speaker": "Narrator",
+  "text": "The rest of us strapped on rescue skis and never stopped. They call us Ridgerunners."
+ },
+ {
+  "file": "cut-light-0.mp3",
+  "speaker": "Narrator",
+  "text": "The anchor broke at fifteen forty-two."
+ },
+ {
+  "file": "cut-light-1.mp3",
+  "speaker": "Narrator",
+  "text": "The cloud tore, and something came through it that nobody under twelve had ever seen."
+ },
+ {
+  "file": "cut-light-2.mp3",
+  "speaker": "Narrator",
+  "text": "Nobody said anything for a while. Bram took his helmet off."
+ },
+ {
+  "file": "cut-light-3.mp3",
+  "speaker": "Narrator",
+  "text": "On the far ridge, Marshal Kase was looking at it too."
+ },
+ {
+  "file": "cut-dusk-0.mp3",
+  "speaker": "Narrator",
+  "text": "Wren talked the whole way home. She stopped when she thought nobody was listening."
+ },
+ {
+  "file": "cut-dusk-1.mp3",
+  "speaker": "Narrator",
+  "text": "Moth said Bram's pack couldn't be mended. She has been mending it ever since."
+ },
+ {
+  "file": "cut-dusk-2.mp3",
+  "speaker": "Narrator",
+  "text": "At four in the morning, on a channel nobody uses, a woman said: \"I know how to kill a Spire.\""
+ },
+ {
+  "file": "cut-candle-0.mp3",
+  "speaker": "Narrator",
+  "text": "They left with what they could carry. Most of them carried the candles."
+ },
+ {
+  "file": "cut-candle-1.mp3",
+  "speaker": "Narrator",
+  "text": "Kase sat with the Long Candle until it was nearly light. Or as light as it gets."
+ },
+ {
+  "file": "cut-candle-2.mp3",
+  "speaker": "Narrator",
+  "text": "In the morning there was a map nailed to the relay. A way up. It was signed with a chevron."
+ },
+ {
+  "file": "cut-ending-0.mp3",
+  "speaker": "Narrator",
+  "text": "It took eleven minutes to come down. One for every year. Halley counted."
+ },
+ {
+  "file": "cut-ending-1.mp3",
+  "speaker": "Narrator",
+  "text": "Then the lid opened over the whole Spine, from one end to the other."
+ },
+ {
+  "file": "cut-ending-2.mp3",
+  "speaker": "Narrator",
+  "text": "Nobody knew what to do with a day when you're allowed to stop."
+ },
+ {
+  "file": "cut-ending-3.mp3",
+  "speaker": "Narrator",
+  "text": "They found the Marshal's banner planted at the top. Nobody has found the Marshal. Bram leaves a light on for him anyway."
+ },
+ {
+  "file": "cut-ending-4.mp3",
+  "speaker": "Narrator",
+  "text": "In Candlemere the lake is moving. The children don't trust it yet."
+ },
+ {
+  "file": "cut-ending-5.mp3",
+  "speaker": "Narrator",
+  "text": "Halley still keeps his headphones on. Far to the south, something is humming back."
+ }
+]

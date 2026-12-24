@@ -4,6 +4,7 @@
 
 import { makeNoise2D, mulberry32 } from './noise.js';
 import { COLORS, box, cyl, slab, placePieces, rotYXZ } from './world.js';
+import { Kit } from './mapkit.js';
 
 const nA = makeNoise2D(91), nB = makeNoise2D(5150), nC = makeNoise2D(23);
 const gauss = (d, s) => Math.exp(-(d * d) / (2 * s * s));
@@ -201,6 +202,16 @@ export function buildRushWorld(terrain, attTeam, defTeam) {
     { att: { ...a2, yaw: 0 }, def: { ...d2, yaw: Math.PI } },
   ];
 
+  // Old lifts over both ridges, warm vents, launch pads and a few rings to ski through.
+  const K = new Kit(terrain, attTeam, defTeam);
+  K.pieces = pieces;
+  K.lift([[-70, 292], [-66, 228], [-62, 165], [-60, 100], [-58, 34]]);
+  K.lift([[96, -148], [93, -214], [89, -288], [85, -358], [80, -428]]);
+  K.vent(-236, 196, { h: 95 }); K.vent(262, -226, { h: 95 }); K.vent(-286, -250, { h: 95 });
+  K.pad(-58, 706, 0.05, { power: 44, lift: 0.6 }); K.pad(58, 706, -0.05, { power: 44, lift: 0.6 }); K.pad(-10, 82, 0.1, { power: 42, lift: 0.62 }); K.pad(-16, -372, 0, { power: 42, lift: 0.62 });
+  for (const [x, z, y] of [[0, 660, 0], [-70, 500, 0.35], [80, 488, -0.4], [40, 34, -0.3], [-10, -440, 0.05]]) K.gate(x, z, y, { up: 3.8, r: 6, boost: 12 });
+  K.log('l4', 24, 806); K.log('l5', -190, -500, 9.6); K.log('l6', 262, -226, 46); K.log('l7', -66, 228, 1.2, K.y(-66, 228) + 15.6);
+
   const boxes = [];
   for (const p of pieces) {
     if (!p.collide || p.shape !== 'box') continue;
@@ -213,6 +224,7 @@ export function buildRushWorld(terrain, attTeam, defTeam) {
   const nrm = { x: 0, y: 1, z: 0 };
   const clear = (x, z, r) => {
     for (const k in FLATS) { const f = FLATS[k]; if (Math.hypot(x - f.x, z - f.z) < f.r1 + r) return false; }
+    for (const k of K.keepOut) if (Math.hypot(x - k.x, z - k.z) < k.r + r) return false;
     return Math.abs(x) < 470;
   };
   const rocks = [];
@@ -243,5 +255,6 @@ export function buildRushWorld(terrain, attTeam, defTeam) {
     flags: null,
     spawn: sectors[0].att,
     attTeam, defTeam,
+    fields: K.fields, marks: {}, logs: K.logs, smoke: [],
   };
 }

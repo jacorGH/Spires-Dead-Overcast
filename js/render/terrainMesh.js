@@ -6,7 +6,9 @@ import * as THREE from 'three';
 import { toonMaterial, outlineMaterial } from './toon.js';
 
 // snowLine: height (m) above which flat ground turns to snow.
-export function buildTerrainMesh(terrain, { snowLine = 140 } = {}) {
+// theme: a palette from maps.js (null = the green highlands).
+// tint(x, z) -> [glass 0..1, seam 0..1]: dark mirror ground, and glowing cracks.
+export function buildTerrainMesh(terrain, { snowLine = 140, theme = null, tint = null, sky = 0x8c96a5 } = {}) {
   const { n, seg, cell, half, h } = terrain;
   const pos = new Float32Array(n * n * 3);
   for (let j = 0; j < n; j++) {
@@ -32,33 +34,77 @@ export function buildTerrainMesh(terrain, { snowLine = 140 } = {}) {
   geo.computeVertexNormals();
   geo.computeBoundingSphere();
 
+  if (tint) {
+    const tt = new Float32Array(n * n * 2);
+    for (let k = 0; k < n * n; k++) { const t = tint(pos[k * 3], pos[k * 3 + 2]); tt[k * 2] = t[0]; tt[k * 2 + 1] = t[1]; }
+    geo.setAttribute('aTint', new THREE.BufferAttribute(tt, 2));
+  }
+  const P = theme || {
+    a: [0.40, 0.56, 0.27], b: [0.49, 0.65, 0.31], dry: [0.74, 0.69, 0.45], rock: [0.55, 0.50, 0.45], steep: [0.42, 0.39, 0.37],
+    snow: [0.94, 0.96, 0.99], fringe: [0.86, 0.90, 0.95], glass: [0.6, 0.8, 0.9], seam: [1, 0.23, 0.19],
+  };
+  const pal = ['a', 'b', 'dry', 'rock', 'steep', 'snow', 'fringe', 'glass', 'seam'].map((k) => new THREE.Vector3(...P[k].map((v) => Math.pow(v, 2.2))));
   const mat = toonMaterial({ color: 0xffffff });
   const uSnow = { value: snowLine };   // kept so the editor can move the snow line live
+  const uSeam = { value: 1 };
+  const uSkyC = { value: new THREE.Color(sky) };
+  mat.customProgramCacheKey = () => `terrain${tint ? 'T' : ''}`;
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uSnow = uSnow;
+    sh.uniforms.uPal = { value: pal };
+    sh.uniforms.uSeam = uSeam;
+    sh.uniforms.uSkyC = uSkyC;
+    sh.uniforms.uCut = { value: new THREE.Vector2(...(P.cut || [0.80, 0.66])) };
+    if (tint) { sh.vertexShader = `#define TINTED\n${sh.vertexShader}`; sh.fragmentShader = `#define TINTED\n${sh.fragmentShader}`; }
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWNrm;')
+      .replace('#include <common>', `#include <common>
+        varying vec3 vWPos;
+        varying vec3 vWNrm;
+        #ifdef TINTED
+          attribute vec2 aTint;
+          varying vec2 vTint;
+        #endif`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
-        vWNrm = normalize(mat3(modelMatrix) * objectNormal);`);
+        vWNrm = normalize(mat3(modelMatrix) * objectNormal);
+        #ifdef TINTED
+          vTint = aTint;
+        #endif`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec3 vWPos;
         varying vec3 vWNrm;
-        uniform float uSnow;
-        vec3 srgb(vec3 c) { return pow(c, vec3(2.2)); }
+        uniform float uSnow, uSeam;
+        uniform vec3 uPal[9];
+        uniform vec3 uSkyC;
+        uniform vec2 uCut;
+        #ifdef TINTED
+          varying vec2 vTint;
+        #endif
         vec3 terrainColor() {
           float h = vWPos.y;
           float up = normalize(vWNrm).y;
           float n = sin(vWPos.x * 0.021) * sin(vWPos.z * 0.017)
                   + 0.5 * sin(vWPos.x * 0.057 + vWPos.z * 0.041)
                   + 0.25 * sin(vWPos.x * 0.13 - vWPos.z * 0.11);
-          vec3 c = n > 0.3 ? srgb(vec3(0.40, 0.56, 0.27)) : srgb(vec3(0.49, 0.65, 0.31));
-          if (h < 6.0 + n * 5.0) c = srgb(vec3(0.74, 0.69, 0.45));
-          if (up < 0.80 + n * 0.03) c = srgb(vec3(0.55, 0.50, 0.45));
-          if (up < 0.66) c = srgb(vec3(0.42, 0.39, 0.37));
-          if (h > uSnow + n * 20.0 && up > 0.58) c = srgb(vec3(0.94, 0.96, 0.99));
-          else if (h > uSnow - 14.0 + n * 20.0 && up > 0.8) c = mix(c, srgb(vec3(0.86, 0.9, 0.95)), 0.6); // patchy snow fringe
+          vec3 c = n > 0.3 ? uPal[0] : uPal[1];
+          if (h < 6.0 + n * 5.0) c = uPal[2];
+          if (up < uCut.x + n * 0.03) c = uPal[3];
+          if (up < uCut.y) c = uPal[4];
+          if (h > uSnow + n * 20.0 && up > 0.58) c = uPal[5];
+          else if (h > uSnow - 14.0 + n * 20.0 && up > 0.8) c = mix(c, uPal[6], 0.6); // patchy snow fringe
+          #ifdef TINTED
+            if (vTint.x > 0.5) {
+              // Melted-glass road / lake ice: dark, and it mirrors the sky at a glance angle.
+              vec3 V = normalize(cameraPosition - vWPos);
+              float fr = pow(1.0 - max(dot(V, normalize(vWNrm)), 0.0), 3.0);
+              float crack = abs(sin(vWPos.x * 0.21 + 2.0 * sin(vWPos.z * 0.09)) * sin(vWPos.z * 0.17 + 1.6 * sin(vWPos.x * 0.11)));
+              c = mix(uPal[7], uSkyC, floor(min(0.68, fr * 1.1) * 6.0) / 6.0);
+              if (crack < 0.025) c = mix(c, uPal[8], 0.55);
+              if (vTint.x < 0.62) c = uPal[7] * 0.55;                     // inked edge
+              return c;
+            }
+          #endif
           // contour lines every 12 m, fading with distance
           float ch = h / 12.0;
           float line = 1.0 - min(abs(fract(ch - 0.5) - 0.5) / max(fwidth(ch), 1e-4), 1.0);
@@ -68,7 +114,11 @@ export function buildTerrainMesh(terrain, { snowLine = 140 } = {}) {
           return c;
         }`)
       .replace('vec4 diffuseColor = vec4( diffuse, opacity );',
-        'vec4 diffuseColor = vec4( diffuse * terrainColor(), opacity );');
+        'vec4 diffuseColor = vec4( diffuse * terrainColor(), opacity );')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        #ifdef TINTED
+          if (vTint.y > 0.5) { totalEmissiveRadiance += uPal[8] * uSeam * (vTint.y > 0.72 ? 1.0 : 0.35); }
+        #endif`);
   };
 
   const mesh = new THREE.Mesh(geo, mat);
@@ -82,6 +132,7 @@ export function buildTerrainMesh(terrain, { snowLine = 140 } = {}) {
   const group = new THREE.Group();
   group.add(mesh, outline);
   group.userData.uSnow = uSnow;
+  group.userData.uSeam = uSeam;
   group.userData.geo = geo;
   return group;
 }

@@ -11,6 +11,7 @@
 //  - Jets push up, plus toward wherever the stick points.
 
 import { CFG } from './config.js';
+import { applyFields, catchCable, stepGrind } from './fields.js';
 
 const N = { x: 0, y: 1, z: 0 };
 
@@ -33,7 +34,18 @@ export class Player {
     this.jetting = false;
     this.skiing = false;
     this.airTime = 0;
-    this.events = { land: 0, jump: false, jetStart: false };
+    this.gravMul = 1;      // low-gravity mutator
+    this.wing = false;     // Glide Wing pack
+    this.gliding = false;
+    this.jetBlock = 0;     // roped down by a Lifeline
+    this.slick = 0;        // standing on an enemy's ice: no grip, no steering
+    this.ice = 0;          // riding friendly ice: no friction even with skis off
+    this.icy = false;      // the ground itself is glass or a frozen lake: boots slide
+    this.grind = null;     // sliding along a lift cable
+    this.grindCd = 0;
+    this.toyT = 0;
+    this.noToys = false;   // bots don't grab cables
+    this.events = { land: 0, jump: false, jetStart: false, clean: 0, gate: null, pad: null, vent: null, grind: null };
   }
 
   spawn(p, yaw) {
@@ -43,6 +55,7 @@ export class Player {
     this.energy = this.energyMax;
     this.grounded = false;
     this.jetting = false;
+    this.grind = null; this.jetBlock = 0; this.slick = 0; this.ice = 0; this.airTime = 0;
   }
 
   // Explosion knockback (bolt jumps!). Unsticks you from the ground.
@@ -51,6 +64,7 @@ export class Player {
     x *= k; y *= k; z *= k;
     this.vel.x += x; this.vel.y += y; this.vel.z += z;
     if (y > 1) { this.grounded = false; this.noStick = 0.2; }
+    if (this.grind && Math.abs(x) + Math.abs(y) + Math.abs(z) > 9) { this.grind = null; this.grindCd = 0.7; }   // knocked off the cable
   }
 
   get speed() { return Math.hypot(this.vel.x, this.vel.y, this.vel.z); }
@@ -58,9 +72,16 @@ export class Player {
 
   // inp: { moveX, moveY, ski, jet, jump (edge) }
   update(dt, inp, world, terrain) {
-    this.events.land = 0;
-    this.events.jump = false;
-    this.events.jetStart = false;
+    const E = this.events;
+    E.land = 0; E.jump = false; E.jetStart = false; E.clean = 0;
+    E.gate = null; E.pad = null; E.vent = null; E.grind = null;
+    this.grindCd -= dt;
+    this.jetBlock -= dt; this.slick -= dt; this.ice -= dt;
+    if (this.grind) {
+      this.skiing = true;
+      if (stepGrind(this, dt, inp)) return;
+    }
+    const x0 = this.pos.x, y0 = this.pos.y, z0 = this.pos.z, air0 = this.airTime;
 
     const sp = this.speed;
     let steps = Math.max(Math.ceil(dt * 120), Math.ceil((sp * dt) / 0.35));
@@ -76,12 +97,26 @@ export class Player {
     const wmag = Math.min(wl, 1);
     if (wl > 1e-4) { wx /= wl; wz /= wl; } else { wx = 0; wz = 0; }
 
+    this.icy = !!(world.ice && this.grounded && world.ice(this.pos.x, this.pos.z));
     let jumpReq = !!inp.jump;
     for (let i = 0; i < steps; i++) {
       jumpReq = this.step(h, inp, world, terrain, wx, wz, wmag, jumpReq);
     }
     this.skiing = !!inp.ski;
+    // Clean landing: come down along the slope instead of into it and you keep going.
+    if (this.grounded && air0 > 0.7 && this.skiing && E.land > 0) {
+      const now = this.speed;
+      if (now > 17 && this.vel.y < -3 && E.land < now * 0.5) {   // onto a down-slope, not flat ground
+        E.clean = air0;
+        const k = Math.min(4, 1.5 + air0) / now;
+        this.vel.x *= 1 + k; this.vel.y *= 1 + k; this.vel.z *= 1 + k;
+      }
+    }
     if (!this.grounded) this.airTime += dt; else this.airTime = 0;
+    if (world.fields) {
+      applyFields(this, dt, world, x0, y0, z0);
+      if (this.skiing && !this.grounded) catchCable(this, world);
+    }
   }
 
   accelerate(dx, dy, dz, wishSpeed, accel, h) {
@@ -116,10 +151,11 @@ export class Player {
     }
 
     // --- Gravity (always) ---
-    v.y -= C.gravity * h;
+    v.y -= C.gravity * this.gravMul * h;
 
+    if (this.slick > 0) wmag = 0;                         // no grip on enemy ice
     const wishSpeed = C.run.speed * this.runMul * wmag;
-    const skiing = !!inp.ski;
+    const skiing = !!inp.ski || this.slick > 0 || this.ice > 0;
     const steep = this.grounded && n.y < 0.62;
 
     if (this.grounded) {
@@ -133,12 +169,12 @@ export class Player {
       if (!skiing && !steep) {
         // Running: friction then accelerate.
         if (s > 1e-3) {
-          const fr = s > C.run.speed * 1.25 ? C.run.fastFriction : C.run.friction;
+          const fr = (s > C.run.speed * 1.25 ? C.run.fastFriction : C.run.friction) * (this.icy ? 0.2 : 1);
           const drop = Math.max(s, C.run.stopSpeed) * fr * h;
           const k = Math.max(s - drop, 0) / s;
           v.x *= k; v.y *= k; v.z *= k;
         }
-        if (wmag > 0) this.accelerate(px, py, pz, wishSpeed, C.run.accel, h);
+        if (wmag > 0) this.accelerate(px, py, pz, wishSpeed, C.run.accel * (this.icy ? 0.32 : 1), h);
       } else {
         // Skiing / sliding: nearly frictionless, gravity does the work.
         if (s > 1e-3) {
@@ -152,8 +188,19 @@ export class Player {
       if (wmag > 0) this.accelerate(wx, 0, wz, Math.min(wishSpeed, C.air.wish), C.air.accel, h);
     }
 
+    // --- Glide Wing: hold JUMP while falling, trade the drop for forward speed ---
+    this.gliding = this.wing && !this.grounded && !!inp.hold && v.y < -1.5 && this.airTime > 0.15;
+    if (this.gliding) {
+      const lost = (-v.y - 4.5) * Math.min(1, 2.6 * h);
+      if (lost > 0) {
+        v.y += lost;
+        const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
+        if (v.x * fx + v.z * fz < 75) { v.x += fx * lost * 0.75; v.z += fz * lost * 0.75; }
+      }
+    }
+
     // --- Jetpack ---
-    const canJet = inp.jet && this.energy > 0 && (this.jetting || this.energy > C.jet.minStart);
+    const canJet = inp.jet && this.jetBlock <= 0 && this.energy > 0 && (this.jetting || this.energy > C.jet.minStart);
     if (canJet) {
       if (!this.jetting) {
         this.events.jetStart = true;

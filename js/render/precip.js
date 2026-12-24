@@ -8,7 +8,7 @@ import { FX_SHARED } from './fx.js';
 const BOX = 80;
 
 export function buildPrecip(kind, rate = 1) {
-  const snow = kind === 'snow';
+  const ash = kind === 'ash', snow = kind === 'snow' || ash;    // ash falls like snow, only darker and slower
   const n = Math.round((snow ? 2600 : 1800) * rate);
   const verts = snow ? 1 : 2;
   const pos = new Float32Array(n * verts * 3);
@@ -32,10 +32,10 @@ export function buildPrecip(kind, rate = 1) {
   const uniforms = {
     uTime: { value: 0 },
     uCam: { value: new THREE.Vector3() },
-    uFall: { value: new THREE.Vector3(0, snow ? -4.5 : -38, 0) },
+    uFall: { value: new THREE.Vector3(0, ash ? -2.6 : snow ? -4.5 : -38, 0) },
     uBox: { value: BOX },
     uScale: FX_SHARED.uScale,
-    uColor: { value: new THREE.Color(snow ? 0xffffff : 0xc9d6e6) },
+    uColor: { value: new THREE.Color(ash ? 0x6f6a72 : snow ? 0xffffff : 0xc9d6e6) },
     uOpacity: { value: snow ? 0.95 : 0.45 },
   };
   const mat = new THREE.ShaderMaterial({
@@ -76,6 +76,8 @@ export function buildPrecip(kind, rate = 1) {
   const obj = snow ? new THREE.Points(geo, mat) : new THREE.LineSegments(geo, mat);
   obj.frustumCulled = false;
   obj.renderOrder = 5;
+  obj.userData.full = uniforms.uOpacity.value;
+  obj.userData.fade = (k) => { uniforms.uOpacity.value = obj.userData.full * k; obj.visible = k > 0.01; };
   obj.userData.update = (t, cam, wind) => {
     uniforms.uTime.value = t;
     uniforms.uCam.value.copy(cam);

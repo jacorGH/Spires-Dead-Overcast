@@ -68,6 +68,7 @@ button:disabled { opacity: 0.4; }
 .olab.def { background: #ff9fa2; }
 .olab.defense { background: #ffd2d2; }
 .olab.prop { background: #e6e9ef; }
+.olab.toy { background: #c9f0ff; }
 .olab.nature { background: #cfe8c9; }
 .olab.sel { outline: 3px solid var(--cyan); transform: translate(-50%, -100%) scale(1.15); }
 

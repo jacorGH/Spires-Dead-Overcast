@@ -5,14 +5,38 @@ import { PACKS, CLASSES } from './loadout.js';
 import { computeLead } from './lead.js';
 
 const $ = (id) => document.getElementById(id);
+const FINE = () => matchMedia('(pointer: fine)').matches;
+const NAMES = { drone: 'SENTRY DRONE', turret: 'TURRET', gen: 'GENERATOR', objective: 'RELAY' };
+// Set text or HTML only when it changed: the HUD runs every frame.
+function put(el, html) { if (el._h !== html) { el._h = html; el.innerHTML = html; } }
+function txt(el, s) { if (el._t !== s) { el._t = s; el.textContent = s; } }
+
+// First-time help. [touch text, keyboard text, button to light up]
+export const HINTS = {
+  move: ['Left thumb moves. Drag anywhere on the right to look.', 'WASD moves. The mouse looks.', null],
+  ski: ['Tap SKI, then point downhill.', 'Press Q (or hold Space) to ski, then point downhill.', 'btn-ski'],
+  jet: ['Hold JET. Drag on it to steer.', 'Hold right mouse or Shift for jets.', 'btn-jet'],
+  fire: ['Hold FIRE to draw, let go to shoot.', 'Hold left mouse to draw, let go to shoot.', 'btn-fire'],
+  arm: ['Stand on the deck by the console.', 'Stand on the deck by the console.', null],
+  grind: ['SKI on, ride the jump pad onto the cable.', 'Skis on (Q), ride the jump pad onto the cable.', 'btn-ski'],
+  run: ['SKI. JET. Do not stop.', 'Ski, jet, do not stop.', 'btn-ski'],
+  beams: ['Ski round WITH the beams, or JUMP them. Jump the rings too.', 'Ski round with the beams, or jump them (Space). Jump the rings too.', 'btn-jump'],
+  gear: ['Stand on a supply station and tap GEAR to change weapons.', 'Stand on a supply station and press I to change gear.', null],
+  throw: ['PACK throws what you carry. It slides downhill.', 'G throws what you carry. It slides downhill.', 'btn-item'],
+  sunrun: ['Speed, clean landings and good hits fill the gold bar under your speed.', 'Speed, clean landings and good hits fill the gold bar under your speed.', null],
+};
 
 export class Hud {
   constructor(terrain, world, opts = {}) {
     this.snowLine = opts.snowLine ?? 140;
+    const th = opts.theme, rgb = (q) => q.map((v) => v * 255);
+    this.mapTheme = th ? rgb(th.a) : null; this.mapRock = th ? rgb(th.rock) : null;
     this.el = {
       speed: $('speed'), energy: $('energy-fill'), energyBox: $('energy'),
       timer: $('timer'), best: $('best'), score: $('score'),
-      wp: $('wp'), wpLabel: document.querySelector('#wp .wp-label'), wpArrow: document.querySelector('#wp .wp-arrow'),
+      flow: $('flow'), flowFill: document.querySelector('#flow i'), flowText: document.querySelector('#flow b'), medals: $('medals'), hint: $('hint'),
+      boss: $('bossbar'), bossName: document.querySelector('#bossbar b'), bossSub: document.querySelector('#bossbar small'), bossFill: document.querySelector('#bossbar i'),
+      mbar: $('mbar'), mbarLabel: document.querySelector('#mbar span'), mbarFill: document.querySelector('#mbar i'),
       banner: $('banner'), flag: $('flag-icon'),
       health: $('health-fill'), healthBox: $('health'),
       weapon: $('weapon-name'), ammo: $('weapon-ammo'), pack: $('pack-name'),
@@ -20,6 +44,7 @@ export class Hud {
       tbar: $('tbar'), tbarFill: document.querySelector('#tbar i'), tbarLabel: document.querySelector('#tbar span'),
       loadoutBtn: $('btn-loadout'), kills: $('kills'), packBtn: $('btn-pack'),
     };
+    this.wps = []; this.locks = []; this.hintT = 0;
     this.hitT = 0; this.vigT = 0; this.toastT = 0; this.tbarT = 0; this.dmgT = 0;
     this.dmgYaw = 0;
     this.world = world;
@@ -36,9 +61,35 @@ export class Hud {
     this.bannerT = secs;
   }
 
-  hitmark(kill) {
+  hitmark(kill, crit = false) {
     this.hitT = kill ? 0.35 : 0.18;
-    this.el.hit.className = kill ? 'show kill' : 'show';
+    this.el.hit.className = kill ? 'show kill' : crit ? 'show crit' : 'show';
+  }
+  // A medal: a gold pill that pops up and drifts off.
+  medal(name, n = 1) {
+    const d = document.createElement('div');
+    d.className = 'medal';
+    d.innerHTML = `<i></i>${name}${n > 1 ? ` <small>x${n}</small>` : ''}`;
+    this.el.medals.appendChild(d);
+    while (this.el.medals.children.length > 3) this.el.medals.firstChild.remove();
+    setTimeout(() => d.classList.add('fade'), 1500);
+    setTimeout(() => d.remove(), 2000);
+  }
+  // Help that points at the right button.
+  hint(id, secs = 7) {
+    const h = HINTS[id];
+    document.body.classList.toggle('hinting', !!h);          // little messages move out from behind it
+    if (this.hintBtn) this.hintBtn.classList.remove('glow');
+    if (!h) { this.el.hint.className = ''; this.hintT = 0; return; }
+    txt(this.el.hint, FINE() ? h[1] : h[0]);
+    this.el.hint.className = 'show'; this.hintT = secs;
+    this.hintBtn = h[2] ? $(h[2]) : null;
+    if (this.hintBtn) this.hintBtn.classList.add('glow');
+  }
+  flow(frac, sun) {
+    const e = this.el;
+    e.flowFill.style.transform = `scaleX(${frac})`;
+    if (this._sun !== sun) { this._sun = sun; e.flow.classList.toggle('sun', sun); txt(e.flowText, sun ? 'SUNRUN' : 'FLOW'); document.body.classList.toggle('sunrun', sun); }
   }
   hurt(player, sx, sz, shield) {
     this.vigT = 0.5;
@@ -75,8 +126,7 @@ export class Hud {
     setTimeout(() => d.remove(), 2800);
   }
   target(kind, frac) {
-    const names = { drone: 'SENTRY DRONE', turret: 'TURRET', gen: 'GENERATOR' };
-    this.el.tbarLabel.textContent = names[kind] || kind;
+    txt(this.el.tbarLabel, NAMES[kind] || kind);
     this.el.tbarFill.style.transform = `scaleX(${frac})`;
     this.el.tbar.className = 'show';
     this.tbarT = 1.6;
@@ -104,9 +154,9 @@ export class Hud {
         const sh = Math.max(0, nrm.x * 0.5 + nrm.y * 0.75 + nrm.z * 0.3);
         let c;
         if (h > (this.snowLine ?? 140) && nrm.y > 0.58) c = [230, 236, 242];
-        else if (nrm.y < 0.7) c = [118, 110, 102];
-        else if (h < 6) c = [184, 172, 118];
-        else c = [104, 146, 76];
+        else if (nrm.y < 0.7) c = this.mapRock || [118, 110, 102];
+        else if (h < 6 && !this.mapTheme) c = [184, 172, 118];
+        else c = this.mapTheme || [104, 146, 76];
         const band = Math.floor(h / 24) % 2 ? 0.93 : 1;
         const k = (0.55 + 0.55 * sh) * band;
         const o = (j * S + i) * 4;
@@ -143,9 +193,14 @@ export class Hud {
       dot(flags.blue.x, flags.blue.z, '#2f7bf6', 5);
       if (!game || !game.carrying) dot(flags.red.x, flags.red.z, '#e5484d', 5);
     }
-    if (c && c.objectives.length) {
+    const L = this.world.light;
+    if (L) { const [lx, ly] = this.toMap(L.x, L.z); ctx.strokeStyle = 'rgba(255,226,150,0.95)'; ctx.fillStyle = 'rgba(255,226,150,0.16)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(lx, ly, (L.r / this.terrain.size) * S, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+    if (c) for (const u of c.units) if (u.alive && !u.ghost && u.kind !== 'balloon') dot(u.p.pos.x, u.p.pos.z, u.team === (c.human && c.human.team) ? '#6fa8ff' : u.boss ? '#ff3b30' : '#ff8a5a', u.boss ? 5 : 2.2);
+    if (c && c.cargo) dot(c.cargo.x, c.cargo.z, '#c9a2ff', 4.5);
+    if (this.mapMarks) for (const q of this.mapMarks) dot(q.x, q.z, q.color || '#f2c14e', q.r || 3.5);
+    if (c && (c.objectives.length || this.rushOn)) {
       for (const o of c.objectives) {
-        if (o.done) continue;
+        if (o.done || o.type === 'wreck') continue;
         const [ox, oy] = this.toMap(o.x, o.z);
         ctx.fillStyle = o.armed ? '#ff9a3c' : o.enabled ? '#f4f7fb' : 'rgba(244,247,251,0.4)';
         ctx.strokeStyle = '#10141c'; ctx.lineWidth = 2;
@@ -154,7 +209,7 @@ export class Hud {
         ctx.fillText(o.letter, ox, oy + 0.5);
       }
       for (const a of c.actors) {
-        if (a.human || a.dead) continue;
+        if (a.human || a.dead || (a.cloakT > 0 && a.team !== c.human.team)) continue;
         dot(a.p.pos.x, a.p.pos.z, a.team === c.human.team ? '#6fa8ff' : '#ff6a6a', 2.6);
       }
     }
@@ -176,8 +231,7 @@ export class Hud {
     e.speed.textContent = Math.round(player.speed * 3.6);
     const ef = player.energy / player.energyMax;
     const big = player.energyMax > 100; // energy pack = visibly bigger tank
-    e.energyBox.style.width = big ? '40vw' : '';
-    e.energyBox.style.maxWidth = big ? '400px' : '';
+    if (this._big !== big) { this._big = big; e.energyBox.style.width = big ? '36vw' : ''; e.energyBox.style.maxWidth = big ? '350px' : ''; }
     const hf = combat.health / combat.maxHealth;
     e.health.style.transform = `scaleX(${hf})`;
     e.healthBox.classList.toggle('low', hf < 0.3);
@@ -200,24 +254,30 @@ export class Hud {
     if (!e.item) { e.item = document.getElementById('btn-item'); e.itemCool = document.getElementById('item-cool'); }
     if (e.item) {
       const active = !!(lo.pack && PACKS[lo.pack].active);
-      e.item.classList.toggle('hidden', !active);
+      e.item.classList.toggle('hidden', !active && !(combat && combat.cargo && combat.cargo.by === combat.human));
       if (active) {
         const pc = lo.packCool || 0;
-        e.itemCool.textContent = pc > 0 ? `${Math.ceil(pc)}s` : combat && combat.deployed ? 'move' : 'station';
+        txt(e.itemCool, pc > 0 ? `${Math.ceil(pc)}s` : lo.pack === 'station' && combat && combat.deployed ? 'move' : PACKS[lo.pack].verb || 'use');
         e.item.classList.toggle('cooling', pc > 0);
       }
+      // Carrying something: the same button throws it.
+      const g = combat && combat.cargo, mine = g && g.by === combat.human;
+      if (mine) { e.item.classList.remove('hidden', 'cooling'); txt(e.itemCool, 'throw'); }
+      e.item.classList.toggle('carry', !!mine);
     }
     const hooked = combat && combat.human && combat.human.hook;
     if (!e.abName) { e.abName = document.getElementById('ab-name'); e.abCool = document.getElementById('ab-cool'); }
     if (e.abName) {
       const cd = lo.abilityCool || 0;
-      e.abName.textContent = k.abilityName;
+      txt(e.abName, k.abilityName);
       e.abCool.textContent = k.ability === 'shield' ? (lo.shieldOn ? 'on' : 'off') : hooked ? 'release' : cd > 0 ? `${Math.ceil(cd)}s` : 'ready';
       e.packBtn.classList.toggle('cooling', cd > 0 && !hooked);
     }
     e.packBtn.classList.toggle('on', !!lo.shieldOn || !!hooked);
-    e.loadoutBtn.classList.toggle('show', !!combat.onStation && !combat.dead);
-    e.kills.textContent = `KILLS ${combat.kills}${combat.midairs ? ` · MA ${combat.midairs}` : ''}`;
+    const gear = !!combat.onStation && !combat.dead;
+    if (gear !== this._gear) { this._gear = gear; e.loadoutBtn.classList.toggle('show', gear); document.body.classList.toggle('gearup', gear); }
+    txt(e.kills, `KO ${combat.kills}${combat.midairs ? ` · MIDAIR ${combat.midairs}` : ''}`);
+    if (this.hintT > 0) { this.hintT -= dt; if (this.hintT <= 0) this.hint(null); }
 
     if (this.hitT > 0) { this.hitT -= dt; if (this.hitT <= 0) e.hit.className = ''; }
     if (this.vigT > 0) { this.vigT -= dt; if (this.vigT <= 0) e.vig.className = ''; }
@@ -245,34 +305,68 @@ export class Hud {
       e.flag.classList.toggle('show', game.carrying);
       const f = game.carrying ? this.world.flags.blue : this.world.flags.red;
       const dist = Math.hypot(f.x - player.pos.x, f.y - player.pos.y, f.z - player.pos.z);
-      this.waypoint(camera, THREE, f.x, f.y + 2.5, f.z, `${game.carrying ? 'HOME' : 'FLAG'} ${Math.round(dist)}m`, game.carrying ? 'home' : 'enemy');
+      this.waypoints(camera, THREE, [{ x: f.x, y: f.y + 2.5, z: f.z, label: `${game.carrying ? 'HOME' : 'FLAG'} ${Math.round(dist)}m`, cls: game.carrying ? 'home' : 'enemy' }]);
     }
 
     this.mapT -= dt;
     if (this.mapT <= 0) { this.mapT = 1 / 20; this.drawMinimap(player, game); }
   }
 
-  // Screen-space objective marker that clamps to the screen edge with an arrow.
-  waypoint(camera, THREE, wx, wy, wz, label, cls) {
-    const e = this.el;
-    if (!label) { e.wp.style.display = 'none'; return; }
-    e.wp.style.display = '';
-    const v = this._v || (this._v = new THREE.Vector3());
-    v.set(wx, wy, wz);
-    const cam = v.clone().applyMatrix4(camera.matrixWorldInverse);
-    const behind = cam.z > 0;
-    v.project(camera);
-    let sx = v.x, sy = v.y;
-    if (behind) { sx = -sx; sy = -sy; }
-    let off = behind;
-    const m = Math.max(Math.abs(sx), Math.abs(sy));
-    if (m > 0.88 || behind) { const k = 0.88 / Math.max(m, 1e-3); sx *= k; sy *= k; off = true; }
-    const W = window.innerWidth, H = window.innerHeight;
-    e.wp.style.transform = `translate(${(sx * 0.5 + 0.5) * W}px, ${(-sy * 0.5 + 0.5) * H}px)`;
-    e.wp.className = cls;
-    e.wp.classList.toggle('off', off);
-    e.wpArrow.style.transform = off ? `rotate(${Math.atan2(sx, sy)}rad)` : '';
-    e.wpLabel.textContent = label;
+  // Markers that clamp to the edge of the screen with an arrow. list: [{ x, y, z, label, cls }]
+  waypoints(camera, THREE, list, from = null) {
+    const v = this._v || (this._v = new THREE.Vector3()), W = window.innerWidth, H = window.innerHeight;
+    // Several of the same thing: only the nearest one keeps its words.
+    const near = {};
+    if (from && list.length > 1) for (const q of list) { q.d = Math.hypot(q.x - from.x, q.y - from.y, q.z - from.z); if (!(q.label in near) || q.d < near[q.label]) near[q.label] = q.d; }
+    for (let i = 0; i < Math.max(list.length, this.wps.length); i++) {
+      let e = this.wps[i];
+      const q = i < 5 ? list[i] : null;
+      if (!q) { if (e) e.el.style.display = 'none'; continue; }
+      if (!e) {
+        const el = document.createElement('div'); el.className = 'wp'; el.innerHTML = '<div class="wp-arrow"></div><div class="wp-label"></div>';
+        document.getElementById('wps').appendChild(el);
+        e = this.wps[i] = { el, arrow: el.firstChild, label: el.lastChild };
+      }
+      v.set(q.x, q.y, q.z).applyMatrix4(camera.matrixWorldInverse);
+      const behind = v.z > 0;
+      v.applyMatrix4(camera.projectionMatrix);
+      let sx = v.x, sy = v.y;
+      if (behind) { sx = -sx; sy = -sy; }
+      let off = behind;
+      // Off screen: an arrow on a ring round the crosshair, clear of the buttons, the map and the top bar.
+      let px = (sx * 0.5 + 0.5) * W, py = (-sy * 0.5 + 0.5) * H;
+      if (Math.abs(px - W / 2) < 180) py = Math.min(py, H - 92);            // never under the weapon name
+      if (behind || Math.abs(sx) > 0.92 || sy > 0.8 || sy < -0.86) { const a = Math.atan2(sy * H, sx * W); px = W * (0.5 + Math.cos(a) * 0.3); py = H * (0.41 - Math.sin(a) * 0.28); off = true; }
+      e.el.style.display = '';
+      e.el.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px)`;
+      const cls = `wp ${q.cls || ''}${off ? ' off' : ''}`;
+      if (e.cls !== cls) { e.cls = cls; e.el.className = cls; }
+      e.arrow.style.transform = off ? `rotate(${Math.atan2(sx * W, sy * H)}rad)` : '';
+      const d = from ? q.d ?? Math.hypot(q.x - from.x, q.y - from.y, q.z - from.z) : 0;
+      // Two labels on top of each other: the first one wins.
+      let clash = false; e.px = px; e.py = py;
+      for (let j = 0; j < i; j++) { const o = this.wps[j]; if (o.shown && Math.abs(o.px - px) < 86 && Math.abs(o.py - py) < 16) { clash = true; break; } }
+      e.shown = !clash;
+      if (clash) { txt(e.label, ''); continue; }
+      txt(e.label, !from || (q.cls && q.cls.includes('raw')) ? q.label : list.length > 1 && d > near[q.label] + 0.01 ? '' : `${q.label} ${Math.round(d)}m`);
+    }
+  }
+
+  // Sonde Swarm: a bracket on everything you have painted.
+  lockMarks(camera, THREE, list) {
+    const v = this._kv || (this._kv = new THREE.Vector3()), W = window.innerWidth, H = window.innerHeight;
+    for (let i = 0; i < Math.max(list.length, this.locks.length); i++) {
+      let el = this.locks[i];
+      const t = list[i];
+      if (!t) { if (el) el.style.display = 'none'; continue; }
+      if (!el) { el = document.createElement('div'); el.className = 'lockmark'; document.getElementById('wps').appendChild(el); this.locks[i] = el; }
+      const p = t.p ? t.p.pos : t;
+      v.set(p.x, p.y + (t.cy ?? 0.9), p.z).applyMatrix4(camera.matrixWorldInverse);
+      if (v.z > -1) { el.style.display = 'none'; continue; }
+      v.applyMatrix4(camera.projectionMatrix);
+      el.style.display = '';
+      el.style.transform = `translate(${((v.x * 0.5 + 0.5) * W + (i % 3) * 3).toFixed(1)}px, ${((-v.y * 0.5 + 0.5) * H - (i % 2) * 3).toFixed(1)}px)`;
+    }
   }
 
   // Lead indicator: a gold diamond where to aim so your shot meets the enemy
@@ -330,8 +424,9 @@ export class Hud {
     const W = window.innerWidth, H = window.innerHeight;
     let n = 0;
     for (const a of actors) {
-      if (a.human || a.dead) continue;
-      v.set(a.p.pos.x, a.p.pos.y + 2.6, a.p.pos.z);
+      if (a.human || a.dead || a.waitingRoom || (a.cloakT > 0 && a.team !== myTeam)) continue;
+      if (a.unit && (a.ghost || a.boss || a.kind === 'balloon')) continue;
+      v.set(a.p.pos.x, a.p.pos.y + (a.unit ? a.cy + a.r + 1 : 2.6), a.p.pos.z);
       const d = camera.position.distanceTo(v);
       if (d > 320) continue;
       v.applyMatrix4(camera.matrixWorldInverse);
@@ -341,38 +436,60 @@ export class Hud {
       let el = this.markPool[n];
       if (!el) { el = document.createElement('div'); el.className = 'mk'; el.innerHTML = '<i></i><span></span>'; box.appendChild(el); this.markPool[n] = el; }
       el.style.display = '';
-      el.className = `mk ${a.team === myTeam ? 'ally' : 'foe'}`;
-      el.style.transform = `translate(${(v.x * 0.5 + 0.5) * W}px, ${(-v.y * 0.5 + 0.5) * H}px) scale(${Math.max(0.6, 1.2 - d / 300)})`;
-      el.lastChild.textContent = d < 90 ? a.name : '';
+      const cls = `mk ${a.team === myTeam ? 'ally' : a.markT > 0 ? 'foe marked' : 'foe'}${a.named ? ' named' : ''}${a.calm || a.truce ? ' calm' : ''}`;
+      if (el._c !== cls) { el._c = cls; el.className = cls; }
+      const sx = (v.x * 0.5 + 0.5) * W, sy = (-v.y * 0.5 + 0.5) * H;
+      el.style.transform = `translate(${sx}px, ${sy}px) scale(${Math.max(0.6, 1.2 - d / 300)})`;
+      // A name under a waypoint is only clutter: the waypoint wins.
+      const under = !a.unit && this.wps.some((w) => w.el.style.display !== 'none' && Math.abs(w.px - sx) < 58 && sy - w.py > -2 && sy - w.py < 62);
+      txt(el.lastChild, a.unit || under ? '' : a.named || a.role ? a.name : d < 90 ? a.name : '');
       n++;
     }
     for (let i = n; i < this.markPool.length; i++) this.markPool[i].style.display = 'none';
   }
 
+  // The strip at the top, the mission bar, the boss bar and the markers.
   rush(dt, match, camera, THREE) {
-    const mode = match.mode, h = match.human;
+    this.rushOn = true;
+    const mode = match.mode, h = match.human, E = this.el;
     const e = this.rushEl || (this.rushEl = {
       bar: document.getElementById('rushbar'), arm: document.getElementById('arm'),
       armFill: document.querySelector('#arm i'), armLabel: document.querySelector('#arm span'),
     });
-    const att = h.team === mode.attTeam;
-    const objs = mode.active.map((o) => {
-      const st = o.done ? 'done' : o.armed ? 'armed' : 'live';
-      const t = o.armed ? ` ${Math.ceil(o.det)}` : '';
-      return `<b class="ob ${st}">${o.id}${t}</b>`;
-    }).join('');
-    e.bar.innerHTML = `<span class="role ${att ? 'att' : 'def'}">${att ? 'ATTACK' : 'DEFEND'}</span>`
-      + `<span>SECTOR ${Math.min(mode.sector + 1, mode.sectors.length)}/${mode.sectors.length}</span>`
-      + `<span class="tix ${mode.tickets <= 10 ? 'low' : ''}">TICKETS ${mode.tickets}</span>${objs}`;
-    const ho = mode.state === 'play' ? mode.humanObjective() : null;
-    if (ho) {
-      const o = ho.obj;
-      const dist = Math.hypot(o.x - h.p.pos.x, o.y - h.p.pos.y, o.z - h.p.pos.z);
-      this.waypoint(camera, THREE, o.armPoint.x, o.armPoint.y + 3, o.armPoint.z, `${ho.verb} ${o.id} ${Math.round(dist)}m`,
-        o.armed ? 'armedwp' : att ? 'enemy' : 'home');
-    } else this.waypoint(camera, THREE, 0, 0, 0, null);
-    this.markers(camera, THREE, match.c.actors, h.team);
+    if (mode.staged) {
+      const q = mode.hud(), over = mode.state !== 'play';
+      const chips = (q.chips || []).map((c) => `<b class="ob ${c.s}">${c.by === h.id ? 'YOU HAVE IT' : c.t}</b>`).join('');
+      put(e.bar, `<span class="role ${q.att ? 'att' : 'def'}">${q.role}</span>${q.title ? `<span class="stg">${q.title}</span>` : ''}`
+        + (q.timer !== null && q.timer !== undefined && !over ? `<span class="tix ${q.timer < 30 ? 'low' : ''}">${fmtClock(q.timer)}</span>` : '')
+        + (q.score ? `<span class="score">${q.score}</span>` : '') + (q.tickets < 90 ? `<span class="lives ${q.low ? 'low' : ''}">${q.tickets}</span>` : '') + chips);
+      const b = over ? null : q.bar;
+      E.mbar.classList.toggle('show', !!b);
+      if (b) { txt(E.mbarLabel, b.label); E.mbarFill.style.transform = `scaleX(${b.frac})`; const c = `show ${b.cls || ''}`; if (E.mbar._c !== c) { E.mbar._c = c; E.mbar.className = c; } }
+      this.bossBar(over ? null : q.boss);
+      this.waypoints(camera, THREE, mode.ways(), h.p.pos);
+    } else {
+      const att = h.team === mode.attTeam;
+      const objs = mode.active.map((o) => {
+        const st = o.done ? 'done' : o.armed ? 'armed' : 'live';
+        return `<b class="ob ${st}">${o.id}${o.armed ? ` ${Math.ceil(o.det)}` : ''}</b>`;
+      }).join('');
+      put(e.bar, `<span class="role ${att ? 'att' : 'def'}">${att ? 'ATTACK' : 'DEFEND'}</span>`
+        + `<span>SECTOR ${Math.min(mode.sector + 1, mode.sectors.length)}/${mode.sectors.length}</span>`
+        + `<span class="tix ${mode.tickets <= 10 ? 'low' : ''}">${att ? 'TICKETS' : 'THEIR TICKETS'} ${mode.tickets}</span>${objs}`);
+      const B = mode.bossOf, t = B && B.t, live = t && (t.unit ? t.alive : !t.dead);
+      this.bossBar(live ? { name: B.name, frac: B.frac ? B.frac() : t.unit ? t.hp / t.max : t.health / t.maxHealth, sub: B.sub ? B.sub() : '' } : mode.bossMsg || null);
+      const ho = mode.state === 'play' ? mode.humanObjective() : null, o = ho && ho.obj;
+      this.waypoints(camera, THREE, ho ? [{ x: o.armPoint.x, y: o.armPoint.y + 3, z: o.armPoint.z, label: `${ho.verb} ${o.id}`, cls: o.armed ? 'armedwp' : att ? 'enemy' : 'home' }] : [], h.p.pos);
+    }
+    this.markers(camera, THREE, match.c.units.length ? [...match.c.actors, ...match.c.units] : match.c.actors, h.team);
     if (this.armT > 0) { this.armT -= dt; if (this.armT <= 0) e.arm.className = ''; }
+  }
+  bossBar(b) {
+    const E = this.el;
+    if (!b) { if (E.boss._on) { E.boss._on = false; E.boss.className = ''; } return; }
+    if (!E.boss._on) { E.boss._on = true; E.boss.className = 'show'; }
+    txt(E.bossName, b.name); txt(E.bossSub, b.sub || '');
+    E.bossFill.style.transform = `scaleX(${Math.max(0, Math.min(1, b.frac))})`;
   }
 
   progress(p) {
@@ -380,7 +497,8 @@ export class Hud {
     if (!e) return;
     e.arm.className = `show ${p.contested ? 'contested' : ''}`;
     e.armFill.style.transform = `scaleX(${Math.min(1, p.frac)})`;
-    e.armLabel.textContent = p.contested ? `${p.kind} ${p.obj.id} — CONTESTED` : `${p.kind} ${p.obj.id}`;
+    txt(e.armLabel, p.contested ? `${p.kind} ${p.obj.letter || p.obj.id}: CONTESTED` : `${p.kind} ${p.obj.letter || p.obj.id}`);
     this.armT = 0.2;
   }
 }
+export function fmtClock(s) { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }

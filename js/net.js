@@ -8,7 +8,17 @@
 // into the lobby, and we point PeerJS at our own PeerServer + TURN relay
 // (see NET_CONFIG) instead of the free public broker.
 
-export const NET_VERSION = 'v0.7';
+export const NET_VERSION = 'v1.0';
+
+// Whatever another phone sends is only ever text and numbers: anything that could
+// turn into markup on this page is taken out before the game sees it.
+export function scrub(v, depth = 0) {
+  if (typeof v === 'string') return /[<>"]/.test(v) ? v.replace(/[<>"]/g, '') : v;
+  if (!v || typeof v !== 'object' || ArrayBuffer.isView(v) || v instanceof ArrayBuffer) return v;
+  if (depth > 12) return null;
+  for (const k in v) { const q = v[k]; if (typeof q === 'string' || (q && typeof q === 'object')) v[k] = scrub(q, depth + 1); }
+  return v;
+}
 const PEER_LOCAL = 'js/vendor/peerjs/peerjs.min.js';   // bundled copy (offline / store builds)
 const PEER_CDN = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';
 const ID_PREFIX = 'spires-dead-overcast-';
@@ -126,7 +136,7 @@ export class NetHost {
           this.conns.set(conn.peer, conn);
           if (this.cb.onJoin) this.cb.onJoin(conn.peer);
         });
-        conn.on('data', (m) => { if (this.conns.has(conn.peer) && this.cb.onMsg) this.cb.onMsg(conn.peer, m); });
+        conn.on('data', (m) => { if (this.conns.has(conn.peer) && this.cb.onMsg) this.cb.onMsg(conn.peer, scrub(m)); });
         const gone = () => {
           if (!this.conns.has(conn.peer)) return;
           this.conns.delete(conn.peer);
@@ -176,7 +186,7 @@ export class NetClient {
         const conn = peer.connect(ID_PREFIX + this.code, { reliable: true, serialization: 'json' });
         this.conn = conn;
         conn.on('open', () => { clearTimeout(timer); resolve(); });
-        conn.on('data', (m) => { if (this.cb.onMsg) this.cb.onMsg(m); });
+        conn.on('data', (m) => { if (this.cb.onMsg) this.cb.onMsg(scrub(m)); });
         conn.on('close', () => this.lost());
         conn.on('error', () => this.lost());
       });

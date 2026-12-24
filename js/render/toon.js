@@ -28,7 +28,12 @@ export function gradientMap() {
 }
 
 export function toonMaterial(opts = {}) {
-  return new THREE.MeshToonMaterial({ gradientMap: gradientMap(), ...opts });
+  // three's toon material has no flatShading option in its constructor, but the
+  // shader supports it: set it afterwards so rocks, clouds and Spires get facets.
+  const { flatShading = false, ...rest } = opts;
+  const m = new THREE.MeshToonMaterial({ gradientMap: gradientMap(), ...rest });
+  if (flatShading) m.flatShading = true;
+  return m;
 }
 
 const OUTLINE_VERT = /* glsl */`

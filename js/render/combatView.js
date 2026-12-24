@@ -5,6 +5,8 @@ import * as THREE from 'three';
 import { toonMaterial, outlineMaterial, smoothHullGeometry } from './toon.js';
 import { WEAPONS } from '../loadout.js';
 import { makeTrooperModel } from '../assets.js';
+import { TAPER, ArsenalView, ARSENAL_COLORS, makeArsenalProjectile } from './arsenalView.js';
+import { UnitView } from './unitView.js';
 
 const TEAM_HEX = { blue: 0x2f7bf6, red: 0xe5484d };
 
@@ -20,6 +22,8 @@ const basic = (color, extra = {}) => new THREE.MeshBasicMaterial({ color, ...ext
 
 // ---------------------------------------------------------------- projectiles
 function makeProjectile(id) {
+  const extra = makeArsenalProjectile(id);
+  if (extra) return extra;
   const g = new THREE.Group();
   if (id === 'sentry') {
     const core = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 1.3), basic(0xffffff));
@@ -145,7 +149,7 @@ export class CombatView {
     this.buildTurrets();
     this.buildGens();
     this.buildDrones();
-    this.stationMeshes = combat.stations.map((s) => this.makeStation(s, 0x2f7bf6));
+    this.stationMeshes = combat.stations.map((s) => this.makeStation(s, TEAM_HEX[s.team] || 0x2f7bf6));
     this.deployedMeshes = new Map();   // station object -> mesh
     this.buildViewmodels();
     this.actorModels = new Map();
@@ -162,7 +166,10 @@ export class CombatView {
       glaive: new THREE.Color(0xffb347), plasma: new THREE.Color(0xffa040), shard: new THREE.Color(0x7fffd4),
       smoke: new THREE.Color(0x5a5f69), dust: new THREE.Color(0xd9d2bf), spark: new THREE.Color(0xfff1a8),
       grav: new THREE.Color(0xb072ff), bolt: new THREE.Color(0xbff6ff),
+      ...Object.fromEntries(Object.entries(ARSENAL_COLORS).map(([k, v]) => [k, new THREE.Color(v)])),
     };
+    this.buildArsenal();
+    this.units = new UnitView(scene, combat, fx, this.C);
   }
 
   // ---------- defenses ----------
@@ -347,12 +354,34 @@ export class CombatView {
     grav.userData.orb = orb;
     this.vm.grav = grav;
 
+    this.buildArsenalVM(mk, add, { metal, light, dark, gold: toonMaterial({ color: 0xe0b04a }), ice: toonMaterial({ color: 0xa9d8f0 }), orange: toonMaterial({ color: 0xe5703a }), violet: toonMaterial({ color: 0x9f86d8 }) });
     for (const k in this.vm) {
       this.vm[k].visible = false;
       this.vm[k].traverse((o) => { if (o.material) o.renderOrder = 5; });
       this.vmRoot.add(this.vm[k]);
     }
-    this.vmRoot.position.set(0.28, -0.26, -0.55);
+    // An ammo light on the back of every weapon, and the glove that holds it.
+    const bb = new THREE.Box3(), q = new THREE.Box3();
+    for (const k in this.vm) {
+      let back = null;
+      this.vm[k].updateMatrixWorld(true);
+      this.vm[k].traverse((o) => { if (!o.isMesh || !o.material.isMeshToonMaterial) return; q.setFromObject(o); if (!back || q.max.z > bb.max.z + 0.01) { back = o; bb.copy(q); } });
+      if (!back) continue;
+      const w = Math.min(0.12, (bb.max.x - bb.min.x) * 0.74), h = Math.min(0.09, (bb.max.y - bb.min.y) * 0.6), x = (bb.max.x + bb.min.x) / 2, y = (bb.max.y + bb.min.y) / 2, z = bb.max.z + 0.004;
+      const m0 = this.vm[k].worldToLocal(new THREE.Vector3(x, y, z));
+      this.vm[k].add(mk(new THREE.BoxGeometry(w, h, 0.006), basic(0x10141c), [m0.x, m0.y, m0.z]));
+      const bars = [0, 1, 2, 3].map((i) => { const b = mk(new THREE.BoxGeometry(w * 0.72, h * 0.13, 0.006), basic(WEAPONS[k].color), [m0.x, m0.y - h * 0.32 + i * h * 0.21, m0.z + 0.004]); this.vm[k].add(b); return b; });
+      this.vm[k].userData.ammoBars = bars;
+    }
+    const arm = new THREE.Group();
+    const sleeve = mk(new THREE.CylinderGeometry(0.052, 0.07, 0.34, 7), toonMaterial({ color: 0x2f7bf6 }), [0.075, -0.235, 0.36], [1.22, 0, -0.3]);
+    const cuff = mk(new THREE.CylinderGeometry(0.06, 0.06, 0.045, 7), light, [0.03, -0.17, 0.215], [1.22, 0, -0.3]);
+    const glove = mk(new THREE.BoxGeometry(0.085, 0.09, 0.11), dark, [0.004, -0.135, 0.155], [0.2, 0, 0]);
+    for (const m of [sleeve, cuff, glove]) arm.add(outlined(m, 1.5));
+    arm.traverse((o) => { if (o.material) o.renderOrder = 5; });
+    this.vmRoot.add(arm); this.vmArm = arm;
+    this.vmRoot.scale.setScalar(0.92);
+    this.vmRoot.position.set(0.3, -0.27, -0.72);
     this.recoil = 0;
     this.spin = 0;
     this.vmBob = 0;
@@ -361,7 +390,7 @@ export class CombatView {
   }
 
   kick(weapon) {
-    this.recoil = weapon === 'shard' ? 0.03 : weapon === 'thunder' ? 0.16 : weapon === 'xbow' ? 0.12 : 0.1;
+    this.recoil = { shard: 0.03, sun: 0.006, slip: 0.02, thunder: 0.16, xbow: 0.12, drum: 0.2, lance: 0.17, runaway: 0.05, swarm: 0.08 }[weapon] ?? 0.1;
     if (weapon === 'glaive') this.spin += 2.5;
   }
 
@@ -378,11 +407,17 @@ export class CombatView {
     if (player.grounded && !player.skiing && sp > 2) this.vmBob += dt * sp * 0.8;
     const bob = player.grounded && !player.skiing ? Math.sin(this.vmBob) * 0.012 : 0;
     const sway = Math.sin(this.vmBob * 0.5) * 0.008;
-    this.vmRoot.position.set(0.28 + sway, -0.26 + bob - this.swap * 0.3 - (player.vel.y > 0 ? 0 : Math.min(0.04, -player.vel.y * 0.001)), -0.55 + this.recoil);
-    this.vmRoot.rotation.set(this.recoil * 1.6, 0, 0);
+    // The gun trails a little behind your turns and leans into a carve.
+    let dy = player.yaw - (this.lagYaw ?? player.yaw); dy = Math.atan2(Math.sin(dy), Math.cos(dy)); this.lagYaw = player.yaw;
+    this.lag = (this.lag || 0) + (Math.max(-1, Math.min(1, dy / Math.max(dt, 0.004) * 0.16)) - (this.lag || 0)) * Math.min(1, dt * 9);
+    const tuck = player.skiing && player.grounded ? Math.min(1, sp / 60) : 0;
+    this.vmRoot.position.set(0.3 + sway + this.lag * 0.03, -0.27 + bob - tuck * 0.012 - this.swap * 0.3 - (player.vel.y > 0 ? 0 : Math.min(0.04, -player.vel.y * 0.001)), -0.72 + this.recoil);
+    this.vmRoot.rotation.set(this.recoil * 1.6 + tuck * 0.03, 0.1 + this.lag * 0.09, -tuck * 0.05 + this.lag * 0.06);
+    const V = this.vm[id], wd = lo.weapon, full = wd.energyCost ? player.energy / player.energyMax : (lo.ammo[id] || 0) / Math.max(1, lo.maxAmmo(id));
+    if (V.userData.ammoBars) V.userData.ammoBars.forEach((b, i) => { b.visible = full > i * 0.25 + 0.001; b.material.color.setHex(full < 0.26 ? 0xff5a4a : wd.color); });
     // Crossbow: bolt slides back as you draw; head glows brighter at full charge.
     const xb = this.vm.xbow.userData;
-    const draw = id === 'xbow' && lo.charging ? Math.min(1, lo.charge / 0.75) : 0;
+    const draw = id === 'xbow' && lo.charging ? Math.min(1, lo.charge / lo.weapon.charge) : 0;
     xb.bolt.visible = lo.cool <= 0.1 && (lo.ammo.xbow || 0) > 0;
     xb.bolt.position.z = draw * 0.12;
     xb.string.position.z = -0.1 + draw * 0.12;
@@ -395,6 +430,7 @@ export class CombatView {
     this.vm.bolt.userData.coils.forEach((c, i) => {
       c.material.color.setHex(charged ? (Math.sin(this.vmBob * 3 + i + performance.now() * 0.02) > 0 ? 0xffffff : 0x9ef0ff) : 0x3a4250);
     });
+    this.updateArsenalVM(dt, performance.now() / 1000, player, lo);
     const orb = this.vm.grav.userData.orb;
     orb.visible = lo.cool <= 0.2 && (lo.ammo.grav || 0) > 0;
     orb.rotation.y += dt * 6;
@@ -402,10 +438,18 @@ export class CombatView {
 
   // ---------- actors (bots) ----------
   addActorModel(actor) {
-    const m = makeTrooperModel(TEAM_HEX[actor.team]);
+    const old = this.actorModels.get(actor), key = this.lookOf(actor);
+    if (old) this.scene.remove(old.group);
+    const m = makeTrooperModel(TEAM_HEX[actor.coat || actor.team] || TEAM_HEX.blue, actor.accent || null);
+    m.look = key;
+    if (actor.coat && actor.coat !== actor.team) {              // a red coat on our side wears our colour on the arm
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.07, 4, 10).rotateX(Math.PI / 2), basic(TEAM_HEX[actor.team]));
+      band.position.y = 1.18; m.group.add(band);
+    }
     this.scene.add(m.group);
     this.actorModels.set(actor, m);
   }
+  lookOf(a) { return `${a.team}/${a.coat || ''}/${a.accent || ''}`; }
 
   // ---------- objectives (Rush) ----------
   buildObjectives() {
@@ -415,7 +459,7 @@ export class CombatView {
       g.rotation.y = o.yaw;
       const team = TEAM_HEX[o.team];
       const screenMat = basic(team);
-      if (o.type !== 'fortress') {
+      if (o.type === 'wreck') { /* the wreck is part of the map */ } else if (o.type !== 'fortress') {
         const body = new THREE.Mesh(new THREE.BoxGeometry(o.he[0] * 2, o.he[1] * 2, o.he[2] * 2), toonMaterial({ color: 0x3a4250 }));
         const screen = new THREE.Mesh(new THREE.BoxGeometry(o.he[0] * 1.5, o.he[1] * 0.8, 0.06), screenMat);
         screen.position.set(0, o.he[1] * 0.25, o.he[2] + 0.04);
@@ -471,7 +515,9 @@ export class CombatView {
         const qz = az + (bz - az) * k + (Math.random() - 0.5) * j;
         const b = this.boltSegment();
         const l = Math.hypot(qx - px, qy - py, qz - pz) || 0.01;
+        const cp = this.camera.position, close = Math.hypot(px - cp.x, py - cp.y, pz - cp.z) < 4;
         for (const m of [b.core, b.glow]) {
+          m.geometry = close ? TAPER : this.boltGeo;
           m.position.set((px + qx) / 2, (py + qy) / 2, (pz + qz) / 2);
           m.lookAt(qx, qy, qz);
         }
@@ -721,7 +767,12 @@ export class CombatView {
     if (e.type === 'fire' && e.by !== undefined) {
       for (const [a, m] of this.actorModels) if (a.id === e.by && m.oneShot) { m.oneShot('fire'); break; }
     }
+    if (this.handleArsenal(e)) return;
     switch (e.type) {
+      case 'unitDeath': this.boom(e.x, e.y, e.z, { harrow: 20, sledge: 16, anchor: 34, lantern: 8, balloon: 3 }[e.kind] || 4.5, 'overcast'); break;
+      case 'stomp': this.ringFx(e.x, e.y + 0.6, e.z, { r0: 3, r1: e.r * 1.15, life: 0.5, color: 0xffd6a0 }); this.puff(e.x, e.y + 0.4, e.z, 26, this.C.dust, { speed: 20, up: 6, life: 0.8, s0: 1.2, s1: 3.4 }); break;
+      case 'partBreak': this.boom(e.x, e.y, e.z, e.kind === 'lock' ? 12 : 8, 'overcast'); break;
+      case 'beat': this.puff(e.x, e.y + 26, e.z, 30, this.C.flare, { speed: 30, up: 10, life: 0.8, s0: 1.6, s1: 0.2, add: true }); break;
       case 'explode': if (e.r > 0) this.boom(e.x, e.y, e.z, e.r, e.weapon); else this.spark(e.x, e.y, e.z); break;
       case 'spark': this.spark(e.x, e.y, e.z, e.color); break;
       case 'cloudStart': this.addCloud(e.cloud); break;
@@ -737,7 +788,7 @@ export class CombatView {
           for (let i = 0; i < 3; i++) this.fx.jet.spawn(e.x, e.y, e.z, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4, 0.08, 0.35, 0.05, this.C.spark, 1, 0, 0);
         }
         break;
-      case 'kill': this.boom(e.x, e.y, e.z, e.kind === 'gen' ? 14 : 9, null); break;
+      case 'kill': if (e.kind !== 'unit') this.boom(e.x, e.y, e.z, e.kind === 'gen' ? 14 : 9, null); break;
       case 'death': this.boom(e.x, e.y, e.z, 8, 'plasma'); break;
       case 'deploy': {
         this.syncDeployed();
@@ -774,7 +825,8 @@ export class CombatView {
       if (m.userData.pulse) m.scale.setScalar(1 + Math.sin(t * 30) * 0.12);
       // Trails.
       const col = this.C[p.def.id];
-      if (p.def.id !== 'shard' && col) {
+      if (m.userData.blink) m.userData.blink.visible = Math.sin(t * 22) > 0;
+      if (p.def.id !== 'shard' && p.def.id !== 'slip' && col) {
         this.fx.jet.spawn(p.x, p.y, p.z, 0, 0, 0, p.def.id === 'glaive' ? 0.2 : 0.28, p.def.id === 'thunder' ? 0.6 : p.def.id === 'xbow' ? 0.55 : 0.4, 0.05, col, 0.8, 0, 0);
       }
     }
@@ -786,6 +838,8 @@ export class CombatView {
     }
 
     for (const e of this.explosions) e.update(dt);
+    this.updateArsenal(dt, t);
+    this.units.update(dt, t);
 
     // Turrets.
     this.syncBuilt();
@@ -821,6 +875,7 @@ export class CombatView {
       const h = s.userData.holo;
       h.rotation.y = t * 2;
       h.position.y = 1.9 + Math.sin(t * 2.5) * 0.12;
+      const cp = this.camera.position; h.visible = Math.hypot(cp.x - s.position.x, cp.y - s.position.y - 1.9, cp.z - s.position.z) > 2.2;   // not inside your own helmet
     }
 
     this.updateViewmodel(dt, player, lo, firstPerson);
@@ -831,8 +886,9 @@ export class CombatView {
     this.updateHooks();
     if (this.crateMeshes) for (const g of this.crateMeshes) g.userData.plus.rotation.y = t * 2;
     for (const [a, m] of this.actorModels) {
+      if (m.look !== this.lookOf(a)) { this.addActorModel(a); continue; }
       m.group.visible = !a.dead;
-      if (!a.dead) { m.update(a.p, t); m.setClass(a.lo.cls); }
+      if (!a.dead) { m.update(a.p, t); m.setClass(a.lo.cls); this.dressActor(a, m, t); }
     }
     c.objectives.forEach((o, i) => {
       const v = this.objMeshes[i];
@@ -851,3 +907,5 @@ export class CombatView {
       1.6, 0.8, 2.8, this.C.smoke, 0.7, -0.5, 0.4);
   }
 }
+
+Object.assign(CombatView.prototype, ArsenalView);

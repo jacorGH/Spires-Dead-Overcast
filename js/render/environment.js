@@ -82,17 +82,30 @@ export function buildSky(pal = PALETTE) {
   return mesh;
 }
 
-export function buildClouds(storm = false) {
+// base: height of the cloud layer. hole: keep this far from the map's centre (the Spire pokes through).
+// The lid can be torn open: every cloud knows its own middle, so it slides away
+// from the hole (and shrinks) in the vertex shader. uOpen: 0 shut, 1 torn, 2.4 gone.
+const TEAR = /* glsl */`
+  attribute vec3 aC; uniform float uOpen;
+  vec3 tear(vec3 p) {
+    float r = length(aC.xz);
+    vec2 d = r > 1.0 ? aC.xz / r : vec2(1.0, 0.0);
+    vec3 q = aC + (p - aC) * max(0.0, 1.0 - uOpen * 0.8 * smoothstep(980.0, 260.0, r));
+    q.xz += d * uOpen * mix(640.0, 210.0, smoothstep(0.0, 1500.0, r));
+    return q;
+  }
+`;
+export function buildClouds(storm = false, { base = null, hole = 0, x = 0, z = 0 } = {}) {
   const rnd = mulberry32(7);
   const parts = [], hulls = [];
   const count = storm ? 60 : 16;
   for (let c = 0; c < count; c++) {
-    const a = rnd() * Math.PI * 2, r = (storm ? 0 : 300) + rnd() * (storm ? 1900 : 1300);
-    const cx = Math.cos(a) * r, cz = Math.sin(a) * r, cy = storm ? 250 + rnd() * 50 : 330 + rnd() * 120;
+    const a = rnd() * Math.PI * 2, r = Math.max(storm ? 0 : 300, hole) + rnd() * (storm ? 1900 : 1300);
+    const cx = Math.cos(a) * r, cz = Math.sin(a) * r, cy = storm ? (base ?? 250) + rnd() * 50 : Math.max(330, base ?? 0) + rnd() * 120;
     const blobs = 4 + Math.floor(rnd() * 4);
     for (let b = 0; b < blobs; b++) {
       const s = (storm ? 30 : 18) + rnd() * (storm ? 40 : 26);
-      const g = new THREE.IcosahedronGeometry(1, 0);
+      const g = new THREE.IcosahedronGeometry(1, 1);
       const M = new THREE.Matrix4().compose(
         new THREE.Vector3(cx + (rnd() - 0.5) * 90, cy + (rnd() - 0.3) * 14, cz + (rnd() - 0.5) * 50),
         new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rnd() * 6, 0)),
@@ -100,51 +113,62 @@ export function buildClouds(storm = false) {
       );
       const hg = smoothHullGeometry(g);
       g.applyMatrix4(M); hg.applyMatrix4(M);
-      parts.push(paint(g, storm ? (rnd() < 0.5 ? 0x5a6270 : 0x6b7381) : 0xffffff)); hulls.push(hg);
+      const pg = paint(g, storm ? (rnd() < 0.5 ? 0x5a6270 : 0x6b7381) : 0xffffff);
+      for (const q of [pg, hg]) { const k = q.attributes.position.count, C = new Float32Array(k * 3); for (let i = 0; i < k; i++) { C[i * 3] = cx; C[i * 3 + 1] = cy; C[i * 3 + 2] = cz; } q.setAttribute('aC', new THREE.BufferAttribute(C, 3)); }
+      parts.push(pg); hulls.push(hg);
     }
   }
   const group = new THREE.Group();
-  const mat = toonMaterial({ vertexColors: true, flatShading: true, emissive: storm ? 0x2a2f38 : 0x8a96a8 });
-  group.add(new THREE.Mesh(mergeGeometries(parts), mat));
-  group.add(new THREE.Mesh(mergeGeometries(hulls), outlineMaterial(storm ? 0x1d222b : 0x5c6b80, 1.5, 3000)));
+  group.position.set(x, 0, z);
+  const mat = toonMaterial({ vertexColors: true, emissive: storm ? 0x2a2f38 : 0x8a96a8 });
+  const uOpen = { value: 0 }, ink = outlineMaterial(storm ? 0x1d222b : 0x5c6b80, 1.5, 3000);
+  mat.onBeforeCompile = (sh) => { sh.uniforms.uOpen = uOpen; sh.vertexShader = TEAR + sh.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed = tear(position);'); };
+  mat.customProgramCacheKey = () => 'cloudlid';
+  ink.uniforms.uOpen = uOpen; ink.vertexShader = TEAR + ink.vertexShader.replace('vec4(position, 1.0)', 'vec4(tear(position), 1.0)');
+  group.userData.mat = mat; group.userData.uOpen = uOpen;
+  const body = new THREE.Mesh(mergeGeometries(parts), mat), line = new THREE.Mesh(mergeGeometries(hulls), ink);
+  body.frustumCulled = line.frustumCulled = false;
+  group.add(body, line);
   return group;
 }
 
 // The enemy Spire: a colossal black spike driven into the far end of the valley.
 // It sits beyond the playable area and looms larger as you push north.
-export function buildEnemySpire(x, z) {
+//   big:   it stands right over the map (Candlemere)
+//   heart: the root of one, seen from the crown of its own mountain (the last mission)
+export function buildEnemySpire(x, z, { y = -40, big = false, heart = false } = {}) {
   const group = new THREE.Group();
-  group.position.set(x, -40, z);
-  group.rotation.set(0.12, 0.4, -0.06);
-  const body = new THREE.Mesh(new THREE.ConeGeometry(85, 900, 6, 8).translate(0, 450, 0), toonMaterial({ color: 0x15181f, flatShading: true }));
+  group.position.set(x, y, z);
+  if (!heart) group.rotation.set(0.12 * (big ? 0.4 : 1), 0.4, -0.06);
+  const H = heart ? 620 : big ? 1150 : 900, R = heart ? 27 : big ? 150 : 85;
+  const dark = toonMaterial({ color: 0x15181f, flatShading: true }), dark2 = toonMaterial({ color: 0x1d2129, flatShading: true });
+  const body = new THREE.Mesh(new THREE.ConeGeometry(R, H, 6, 8).translate(0, H / 2, 0), dark);
   const shards = [];
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * Math.PI * 2;
-    const sh = new THREE.ConeGeometry(18 + i * 3, 220 + i * 40, 5).translate(0, 110 + i * 20, 0);
-    sh.rotateZ(0.35); sh.rotateY(a); sh.translate(Math.cos(a) * 70, 0, Math.sin(a) * 70);
+  const n = heart ? 6 : 5;
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2, k = R / 85;
+    const sh = new THREE.ConeGeometry((18 + i * 3) * k, (220 + i * 40) * (heart ? 0.42 : k), 5).translate(0, (110 + i * 20) * (heart ? 0.42 : k), 0);
+    sh.rotateZ(heart ? 0.12 : 0.35); sh.rotateY(a); sh.translate(Math.cos(a) * 70 * k, 0, Math.sin(a) * 70 * k);
     shards.push(sh);
   }
-  const shardMesh = new THREE.Mesh(mergeGeometries(shards.map((g) => g.toNonIndexed())), toonMaterial({ color: 0x1d2129, flatShading: true }));
-  group.add(body, shardMesh);
+  group.add(body, new THREE.Mesh(mergeGeometries(shards.map((g) => g.toNonIndexed())), dark2));
   group.add(new THREE.Mesh(smoothHullGeometry(body.geometry), outlineMaterial(0x05060a, 2, 4000)));
   // Glowing red seams.
   const glow = new THREE.MeshBasicMaterial({ color: 0xff3b30, fog: false });
-  for (let i = 0; i < 4; i++) {
-    const y = 120 + i * 170;
-    const r = 85 * (1 - y / 900) + 1.5;
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(r, 2.2 + (3 - i) * 0.6, 3, 6), glow);
-    ring.rotation.x = Math.PI / 2;
-    ring.position.y = y;
-    group.add(ring);
+  const rings = [];
+  for (let i = 0; i < (heart ? 5 : 4); i++) {
+    const h = heart ? 70 + i * 95 : (120 + i * 170) * (H / 900);
+    const r = R * (1 - h / H) + (heart ? 0.7 : 1.5);
+    rings.push(new THREE.TorusGeometry(r, (heart ? 0.8 : 2.2 + (3 - i) * 0.6) * (big ? 1.5 : 1), 3, 6).rotateX(Math.PI / 2).translate(0, h, 0));
   }
-  const tip = new THREE.Mesh(new THREE.OctahedronGeometry(14, 0), glow);
-  tip.position.y = 905;
-  group.add(tip);
+  rings.push(new THREE.OctahedronGeometry(14 * (heart ? 0.7 : 1), 0).toNonIndexed().translate(0, H + 5, 0));
+  group.add(new THREE.Mesh(mergeGeometries(rings.map((g) => (g.index ? g.toNonIndexed() : g))), glow));
   group.userData.glow = glow;
   return group;
 }
 
-export function buildFarMountains() {
+// ground: colour of the plain beyond the map, so the edge never shows.
+export function buildFarMountains({ ground: plain = 0x7d9468 } = {}) {
   const rnd = mulberry32(21);
   const parts = [];
   const low = new THREE.Color(0x6d7f98), snow = new THREE.Color(0xe9eff6);
@@ -171,7 +195,7 @@ export function buildFarMountains() {
   // Big ground plane so you never see "under" the world from high up.
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(14000, 14000).rotateX(-Math.PI / 2).translate(0, -40, 0),
-    new THREE.MeshBasicMaterial({ color: 0x7d9468 }),
+    new THREE.MeshBasicMaterial({ color: plain }),
   );
   const group = new THREE.Group();
   group.add(mesh, ground);

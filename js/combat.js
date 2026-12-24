@@ -8,6 +8,9 @@
 // only emitted for things that involve the human.
 
 import { GRAV_BLAST, GLAIVE_BURST, CLASSES, BEACON, PACKS } from './loadout.js';
+import { Arsenal } from './arsenal.js';
+import { Units } from './units.js';
+import { Bosses } from './bosses.js';
 
 export const ENEMY_WEAPONS = {
   plasma: { id: 'plasma', color: 0xff9a3c, speed: 72, inherit: 0, grav: 0, radius: 0.45, life: 3.5, splash: 5, dmg: 15, imp: 11, explodeOnExpire: false },
@@ -40,6 +43,21 @@ export class Combat {
     this.deployedList = [];       // supply stations troopers dropped (one each)
     this.crates = [];             // engineer ammo crates
     this.nid = 0;                 // network ids for projectiles, wells, strikes, clouds
+    this.nextId = 0;
+    this.units = [];              // Spire machines, bosses, the Falconer's bird (units.js)
+    this.patches = [];            // Slipstream ice
+    this.fires = [];              // Firebreak flares
+    this.lamps = [];              // Lamplighter lamps (and story lamps)
+    this.decoys = [];
+    this.embers = [];
+    this.emberTeam = 'blue';      // whose side picks embers up
+    this.timers = [];
+    this.openSky = false;         // clear weather: the Sunlance burns hotter
+    this.enemyWeapons = ENEMY_WEAPONS;
+    // How the Overcast behaves. Missions change this as the story moves.
+    //   every: seconds between strikes · n: how many at once · aim: 'any' | 'blue' | 'red' | 'human'
+    //   safe: { x, z, r } a circle of open sky no strike can reach
+    this.strikeCfg = { every: [5, 10], n: 1, aim: 'any', warn: STRIKE_WARN, spread: 10, safe: null };
     this.visMul = 1;              // weather: how far bots and turrets can see
     this.wind = [0, 0];           // weather: push on airborne troopers (m/s²)
 
@@ -56,21 +74,25 @@ export class Combat {
   // ---------------------------------------------------------------- actors
   addActor({ team, p, lo, human = false, name = 'Player', bot = null }) {
     const a = {
-      id: this.actors.length, team, p, lo, human, name, bot,
+      id: this.nextId++, team, p, lo, human, name, bot,
       health: 100, maxHealth: 100, dead: false, deadT: 0, waiting: false, lastHurt: 99, hook: null, crateT: 0,
       kills: 0, deaths: 0, midairs: 0, onStation: null,
+      dmgOut: 1, dmgIn: 1, hpMul: 1, boon: null, frontShield: false,
+      tether: null, ringN: 0, ringT: 0, markT: 0, cloakT: 0,
     };
-    lo.applyTo(p);
-    a.maxHealth = a.health = CLASSES[lo.cls].hp;
+    if (bot || !human) p.noToys = true;
+    lo.applyTo(p, a.boon);
+    a.maxHealth = a.health = CLASSES[lo.cls].hp * a.hpMul;
     this.actors.push(a);
     if (human) this.human = a;
     return a;
   }
 
   respawnActor(a, pos, yaw) {
-    a.lo.applyTo(a.p);
-    a.maxHealth = CLASSES[a.lo.cls].hp;
+    a.lo.applyTo(a.p, a.boon);
+    a.maxHealth = CLASSES[a.lo.cls].hp * (a.hpMul || 1);
     a.hook = null;
+    this.clearStatus(a);
     a.p.spawn(pos, yaw);
     a.health = a.maxHealth;
     a.dead = false;
@@ -108,6 +130,7 @@ export class Combat {
     const a = this.human;
     a.health = a.maxHealth; a.dead = false; a.waiting = false; a.lastHurt = 99;
     a.lo.refill(); a.lo.shieldOn = false; a.lo.cool = 0;
+    this.clearStatus(a);
     this.proj = this.proj.filter((p) => p.owner !== a);
   }
 
@@ -120,6 +143,7 @@ export class Combat {
   tryFire(a, origin, dir, opts = {}) {
     if (a.dead || a.lo.cool > 0) return false;
     const lo = a.lo, w = lo.weapon;
+    a.cloakT = 0;                                   // shooting gives you away
     if (w.energyCost) {
       if (a.p.energy < w.energyCost) {
         lo.cool = 0.25;
@@ -131,7 +155,12 @@ export class Combat {
       if ((lo.ammo[w.id] || 0) <= 0) { lo.cool = 0.35; this.emitTo(a, { type: 'empty' }); return false; }
       lo.ammo[w.id]--;
     }
-    lo.cool = w.refire;
+    lo.cool = w.refire * (a.boon && a.boon.refire ? a.boon.refire : 1);
+    if (w.fire) {
+      this[`fire_${w.fire}`](a, origin, dir, w, opts);
+      this.emit({ type: 'fire', weapon: w.id, human: a.human, by: a.id, x: origin.x, y: origin.y, z: origin.z });
+      return true;
+    }
     if (w.hitscan) {
       this.fireBolt(a, origin, dir, w);
       this.emit({ type: 'fire', weapon: w.id, human: a.human, by: a.id, x: origin.x, y: origin.y, z: origin.z });
@@ -153,6 +182,13 @@ export class Combat {
     }
     const p = this.spawn(w, a.team, a, origin.x, origin.y, origin.z,
       dx * speed + v.x * w.inherit, dy * speed + v.y * w.inherit, dz * speed + v.z * w.inherit);
+    if (w.twin || w.pair) {
+      // Two at once: side by side (crossbow) or fanned out (runaway charge).
+      const rx = Math.cos(a.p.yaw), rz = -Math.sin(a.p.yaw), gap = w.pair ? 0.5 : 0.75, fan = w.pair ? 5 : 0;
+      const q = this.spawn(w, a.team, a, origin.x - rx * gap, origin.y, origin.z - rz * gap, p.vx - rx * fan, p.vy, p.vz - rz * fan);
+      p.x += rx * gap; p.z += rz * gap; p.vx += rx * fan; p.vz += rz * fan;
+      q.mul = mul; q.dist = 0;
+    }
     p.mul = mul;
     p.dist = 0;
     if (w.stopRange) {
@@ -212,7 +248,8 @@ export class Combat {
       if (hit.kind === 'target') {
         if (!p.hits.has(hit.target)) {
           p.hits.add(hit.target);
-          this.applyDirect(hit.target, w.dmg, p.owner, w, x, y, z);
+          this.applyDirect(hit.target, w.dmg, p.owner, w, x, y, z, hit.part);
+          if (w.refund && !p.paid && p.owner && p.owner.lo) { p.paid = true; p.owner.lo.ammo[w.id] = Math.min(p.owner.lo.maxAmmo(w.id), (p.owner.lo.ammo[w.id] || 0) + 1); }
           this.emit({ type: 'spark', x, y, z, color: 'glaive' });
         }
         continue; // cuts straight through people
@@ -238,6 +275,11 @@ export class Combat {
     for (const c of this.clouds) {
       c.t += dt;
       c.next -= dt;
+      if (c.def.cloudChase) {                       // Storm Chaser mod: drift after someone
+        let near = null, nd = 45;
+        this.eachFoe(c.team, (t, x, y, z) => { const d = Math.hypot(x - c.x, z - c.z); if (d < nd) { nd = d; near = { x, z }; } });
+        if (near && nd > 1) { const k = Math.min(1, (c.def.cloudChase * dt) / nd); c.x += (near.x - c.x) * k; c.z += (near.z - c.z) * k; c.gy = this.terrain.height(c.x, c.z); }
+      }
       if (c.left > 0 && c.next <= 0) {
         const first = c.left === c.def.cloudBolts;
         const a = Math.random() * Math.PI * 2, r = first ? 0 : Math.sqrt(Math.random()) * c.def.cloudR;
@@ -276,7 +318,7 @@ export class Combat {
     const segs = [[o.x, o.y, o.z, hx, hy, hz]];
     if (hit && hit.kind === 'target') {
       const used = new Set([hit.target]);
-      this.applyDirect(hit.target, w.dmg * mult, a, w, hx, hy, hz);
+      this.applyDirect(hit.target, w.dmg * mult, a, w, hx, hy, hz, hit.part);
       let fx = hx, fy = hy, fz = hz;
       for (let k = 0; k < w.chains; k++) {
         let best = null, bd = w.chainRange;
@@ -302,18 +344,22 @@ export class Combat {
   livingEnemies(team) {
     const out = [];
     for (const a of this.actors) if (a.team !== team && !a.dead) out.push(a);
+    for (const u of this.units) if (u.alive && u.team !== team && !u.ghost) out.push(u);
     if (this.enabled) for (const t of this.targets) if (t.team !== team && t.alive && t.enabled) out.push(t);
     return out;
   }
 
   centerOf(t) {
-    if (t.p) return { x: t.p.pos.x, y: t.p.pos.y + 0.9, z: t.p.pos.z };
+    if (t.p) return { x: t.p.pos.x, y: t.p.pos.y + (t.cy ?? 0.9), z: t.p.pos.z };
     if (t.kind === 'turret') return { x: t.x, y: t.y + 1.4, z: t.z };
     return { x: t.x, y: t.y, z: t.z };
   }
 
-  applyDirect(t, dmg, attacker, def, x, y, z) {
-    if (t.p) {
+  applyDirect(t, dmg, attacker, def, x, y, z, part = null) {
+    if (t.unit || t.decoy) {
+      this.hitAny(t, dmg, attacker, def, x, y, z, true, part);
+      if (t.unit) this.pushAny(t, 0, def.imp || 0, 0);
+    } else if (t.p) {
       this.hurt(t, dmg, x, y, z, attacker, def, true);
       t.p.applyImpulse(0, def.imp || 0, 0);
     } else this.damageTarget(t, dmg, true, def.id, attacker);
@@ -366,6 +412,18 @@ export class Combat {
       return true;
     }
     if (k.ability === 'deploy') return this.deploy(a);
+    if (k.ability === 'lamp') {
+      const player = a.p, P = player.pos;
+      if (!player.grounded || player.gn.y < 0.7) { say('PLANT THE LAMP ON THE GROUND'); return false; }
+      this.addLamp(a, P.x - Math.sin(player.yaw) * 1.6, P.y, P.z - Math.cos(player.yaw) * 1.6);
+      lo.abilityCool = k.cooldown;
+      return true;
+    }
+    if (k.ability === 'kestrel') {
+      this.releaseKestrel(a, d);
+      lo.abilityCool = k.cooldown;
+      return true;
+    }
     return false;
   }
 
@@ -475,14 +533,19 @@ export class Combat {
   }
 
   // ---------------------------------------------------------------- packs (PACK button)
-  usePack(a) {
+  usePack(a, dir = null) {
     if (a.dead) return false;
     const pk = a.lo.pack;
-    if (pk !== 'station') {
+    if (!pk || !PACKS[pk].active) {
       this.emitTo(a, { type: 'msg', text: pk ? 'YOUR PACK IS PASSIVE — it is always on' : 'NO PACK EQUIPPED' });
       return false;
     }
-    if (a.lo.packCool > 0) { this.emitTo(a, { type: 'msg', text: `STATION READY IN ${Math.ceil(a.lo.packCool)}s` }); return false; }
+    if (a.lo.packCool > 0) { this.emitTo(a, { type: 'msg', text: `${PACKS[pk].short} READY IN ${Math.ceil(a.lo.packCool)}s` }); return false; }
+    const p = a.p;
+    const d = dir || { x: -Math.sin(p.yaw) * Math.cos(p.pitch), y: Math.sin(p.pitch), z: -Math.cos(p.yaw) * Math.cos(p.pitch) };
+    if (pk === 'boost') return this.packBoost(a, d);
+    if (pk === 'decoy') return this.packDecoy(a);
+    if (pk === 'cloak') return this.packCloak(a);
     return this.deployStation(a);
   }
 
@@ -511,9 +574,20 @@ export class Combat {
 
   // ---------------------------------------------------------------- damage
   hurt(a, dmg, sx, sy, sz, attacker = null, def = null, direct = false) {
-    if (a.dead || dmg <= 0) return;
+    if (a.dead || dmg <= 0 || a.invuln || a.truce) return;
     const lo = a.lo, p = a.p;
-    if (lo.pack === 'shield' && lo.shieldOn && p.energy > 0) {
+    dmg *= (attacker && attacker !== a && attacker.dmgOut ? attacker.dmgOut : 1) * (a.dmgIn ?? 1) * (a.markT > 0 ? 1.2 : 1) * (a.tether ? 1.15 : 1);
+    // Bulwarks: almost nothing gets through the front plate. Go round, or over.
+    if (a.frontShield && !(def && def.dot) && def !== OVERCAST_STRIKE) {
+      const dx = sx - p.pos.x, dz = sz - p.pos.z, L = Math.hypot(dx, dz) || 1;
+      if ((dx * -Math.sin(p.yaw) + dz * -Math.cos(p.yaw)) / L > 0.45 && L > 0.6) {
+        dmg *= 0.18;
+        this.emit({ type: 'block', x: p.pos.x + (dx / L) * 0.9, y: p.pos.y + 1.1, z: p.pos.z + (dz / L) * 0.9 });
+        if (attacker) this.emitTo(attacker, { type: 'blocked' });
+      }
+    }
+    const dot = !!(def && def.dot);
+    if (lo.shieldOn && p.energy > 0) {   // the Assault's ability
       const cost = dmg * 1.3;
       if (p.energy >= cost) {
         p.energy -= cost;
@@ -527,17 +601,22 @@ export class Combat {
     }
     a.health -= dmg;
     a.lastHurt = 0;
-    this.emitTo(a, { type: 'hurt', dmg, sx, sy, sz });
+    a.lastBy = attacker && attacker !== a ? attacker : a.lastBy;
+    this.emitTo(a, { type: 'hurt', dmg, sx, sy, sz, dot });
     if (attacker && attacker !== a) {
-      this.emitTo(attacker, { type: 'hit', kind: 'actor', name: a.name, direct, frac: Math.max(0, a.health / a.maxHealth) });
+      this.emitTo(attacker, { type: 'hit', kind: 'actor', name: a.name, direct, dot, frac: Math.max(0, a.health / a.maxHealth) });
+      if (attacker.boon && attacker.boon.leech && !attacker.dead) this.heal(attacker, dmg * attacker.boon.leech);
     }
+    // Some people don't fall: they reach a line and the story takes over.
+    if (a.floor && a.health <= a.floor) { a.health = a.floor; if (a.onFloor) { const f = a.onFloor; a.onFloor = null; f(attacker); } return; }
     if (a.health <= 0) this.killActor(a, attacker, def, direct);
   }
 
   killActor(a, attacker, def, direct) {
     const p = a.p;
-    const midair = !!(direct && def && !def.auto && !p.grounded && p.airTime > 0.3);
+    const midair = !!(direct && def && !def.auto && !def.dot && def.id !== 'slam' && !p.grounded && p.airTime > 0.3);
     a.health = 0;
+    a.cloakT = 0;
     a.dead = true;
     a.deadT = a.human || a.remote ? 3 : 5;
     a.waiting = false;
@@ -546,10 +625,15 @@ export class Combat {
     const x = p.pos.x, y = p.pos.y + 1, z = p.pos.z;
     p.vel.x = p.vel.y = p.vel.z = 0;
     p.jetting = false;
-    if (attacker && attacker !== a) { attacker.kills++; if (midair) attacker.midairs++; }
+    p.grind = null;
+    if (attacker && attacker !== a && attacker.kills !== undefined) { attacker.kills++; if (midair) attacker.midairs++; }
+    if (a.team !== this.emberTeam) this.dropEmbers(x, y, z, a.boss ? 14 : 3);
     this.emit({ type: 'actorDeath', actor: a, attacker, midair, x, y, z, weapon: def ? def.id : null });
     this.emitTo(a, { type: 'death', x, y, z, killer: attacker && attacker !== a ? attacker.name : null });
-    if (attacker && attacker !== a) this.emitTo(attacker, { type: 'kill', kind: 'actor', name: a.name, midair, x, y, z });
+    if (attacker && attacker !== a) {
+      const d = attacker.p ? Math.hypot(attacker.p.pos.x - x, attacker.p.pos.y - y, attacker.p.pos.z - z) : 0;
+      this.emitTo(attacker, { type: 'kill', kind: 'actor', name: a.name, midair, x, y, z, weapon: def ? def.id : null, dist: Math.round(d), boss: !!a.boss, vid: a.id });
+    }
   }
 
   damageTarget(t, amt, direct, weapon, attacker) {
@@ -558,6 +642,7 @@ export class Combat {
       if (attacker) this.emitTo(attacker, { type: 'immune', kind: t.kind });
       return;
     }
+    amt *= attacker && attacker.dmgOut ? attacker.dmgOut : 1;
     t.hp -= amt;
     const pos = this.centerOf(t);
     if (attacker) this.emitTo(attacker, { type: 'hit', kind: t.kind, x: pos.x, y: pos.y, z: pos.z, direct, frac: Math.max(0, t.hp / t.max), id: t.id });
@@ -566,9 +651,10 @@ export class Combat {
     t.hp = 0;
     t.respawn = t.respawnTime ?? Infinity;
     const midair = t.kind === 'drone' && direct && weapon !== 'shard';
-    if (attacker) { attacker.kills++; if (midair) attacker.midairs++; }
+    if (attacker && attacker.kills !== undefined) { attacker.kills++; if (midair) attacker.midairs++; }
+    if (t.team !== this.emberTeam && t.kind !== 'objective') this.dropEmbers(pos.x, pos.y, pos.z, 3);
     this.emit({ type: 'targetDestroyed', target: t, attacker, x: pos.x, y: pos.y, z: pos.z });
-    if (attacker) this.emitTo(attacker, { type: 'kill', kind: t.kind, x: pos.x, y: pos.y, z: pos.z, midair });
+    if (attacker) this.emitTo(attacker, { type: 'kill', kind: t.kind, x: pos.x, y: pos.y, z: pos.z, midair, weapon });
     if (t.kind === 'gen' && !this.isPowered(t.group)) this.emit({ type: 'power', on: false, group: t.group });
   }
 
@@ -587,11 +673,31 @@ export class Combat {
       if (!isDirect && !(R > 0 && d < R)) continue;
       const f = isDirect ? 1 : 1 - d / R;
       if (d < 1e-3) { dx = 0; dy = 1; dz = 0; d = 1; }
-      const k = (def.imp * impMul * f) / d;
+      const k = (def.imp * impMul * f * (self && def.sling ? 2 : 1)) / d;
       const om = owner && owner.p ? 1 : 0.8;
       a.p.applyImpulse(dx * k * om, (dy * k + def.imp * impMul * f * 0.25) * om, dz * k * om);
       const dmg = def.dmg * dmgMul * f * (self ? (def.selfDmg ?? 0.3) : 1);
       this.hurt(a, dmg, x, y, z, owner && owner.p ? owner : null, def, isDirect);
+    }
+    const by = owner && owner.p ? owner : null;
+    for (const d of [...this.decoys]) {
+      if (d.team === team) continue;
+      if (direct === d || Math.hypot(d.p.pos.x - x, d.p.pos.y + 0.9 - y, d.p.pos.z - z) < R) this.popDecoy(d);
+    }
+    for (const u of this.units) {
+      if (!u.alive || u.team === team || u.ghost) continue;
+      const isDirect = direct === u;
+      // Big machines: the blast hits whichever part is nearest.
+      let part = null, d = Infinity;
+      for (const q of u.parts || [{ x: u.p.pos.x, y: u.p.pos.y + u.cy, z: u.p.pos.z, r: u.r, none: true }]) {
+        const L = Math.max(0, Math.hypot(q.x - x, q.y - y, q.z - z) - q.r);
+        if (L < d) { d = L; part = q.none ? null : q; }
+      }
+      if (!isDirect && !(R > 0 && d < R)) continue;
+      const f = isDirect ? 1 : 1 - d / R;
+      const c = this.centerOf(u), dx = c.x - x, dy = c.y - y, dz = c.z - z, L = Math.hypot(dx, dy, dz) || 1, k = (def.imp * impMul * f) / L;
+      this.pushAny(u, dx * k, dy * k, dz * k);
+      this.hurtUnit(u, def.dmg * dmgMul * f, x, y, z, by, def, isDirect, part);
     }
     if (!this.enabled && !(this.objectives.length)) return;
     for (const t of this.targets) {
@@ -608,6 +714,7 @@ export class Combat {
   // ---------------------------------------------------------------- update
   update(dt) {
     this.time += dt;
+    this.updateTimers(dt);
     const [wx, wz] = this.wind;
     for (const a of this.actors) {
       a.lo.cool -= dt;
@@ -622,8 +729,11 @@ export class Combat {
         continue;
       }
       a.lastHurt += dt;
-      if (a.lo.pack === 'repair' && a.lastHurt > 2.5 && a.health < a.maxHealth) {
-        a.health = Math.min(a.maxHealth, a.health + 7 * dt);
+      if (a.cloakT > 0) { a.cloakT -= dt; if (a.cloakT <= 0) this.emitTo(a, { type: 'msg', text: 'CLOAK OFF' }); }
+      this.statusOf(a, dt);
+      const mend = (a.lo.pack === 'repair' ? 7 : 0) + (a.boon && a.boon.mend ? a.boon.mend : 0);
+      if (mend && a.lastHurt > 2.5 && a.health < a.maxHealth) {
+        a.health = Math.min(a.maxHealth, a.health + mend * dt);
       }
       if (a.lo.shieldOn) {
         a.p.energy -= 4 * dt;
@@ -640,12 +750,19 @@ export class Combat {
     }
     this.updateHooks(dt);
     this.updateCrates(dt);
+    this.updatePatches(dt);
+    this.updateFires(dt);
+    this.updateLamps(dt);
+    this.updateDecoys(dt);
+    this.updateSlams(dt);
 
+    this.updateUnits(dt);
     this.updateDefenses(dt);
     this.updateWells(dt);
     this.updateClouds(dt);
     this.updateStrikes(dt);
     this.updateProjectiles(dt);
+    this.updateEmbers(dt);
     const out = this.ev;
     this.ev = [];
     return out;
@@ -692,11 +809,12 @@ export class Combat {
   // Lead a moving actor. shooterVel/inherit compensate for velocity inheritance.
   aimAt(sx, sy, sz, def, target, sloppiness, shooterVel = null) {
     const tp = target.p;
-    let tx = tp.pos.x, ty = tp.pos.y + 0.9, tz = tp.pos.z, t = 0;
+    const cy = target.cy ?? 0.9;
+    let tx = tp.pos.x, ty = tp.pos.y + cy, tz = tp.pos.z, t = 0;
     for (let i = 0; i < 3; i++) {
       t = Math.hypot(tx - sx, ty - sy, tz - sz) / def.speed;
       tx = tp.pos.x + tp.vel.x * t;
-      ty = tp.pos.y + 0.9 + tp.vel.y * t * (tp.grounded ? 0.3 : 1);
+      ty = tp.pos.y + cy + tp.vel.y * t * (tp.grounded ? 0.3 : 1);
       tz = tp.pos.z + tp.vel.z * t;
     }
     if (def.grav) ty += 0.5 * def.grav * t * t;
@@ -710,10 +828,31 @@ export class Combat {
 
   nearestVisibleEnemy(team, x, y, z, range) {
     let best = null, bd = range * this.visMul;   // fog and snow shorten everyone's eyes
+    for (const d of this.decoys) {               // decoys look closer than they are
+      if (d.team === team) continue;
+      const L = Math.hypot(d.p.pos.x - x, d.p.pos.y + 0.9 - y, d.p.pos.z - z) * 0.5;
+      if (L < bd && this.los(x, y, z, d.p.pos.x, d.p.pos.y + 0.9, d.p.pos.z)) { bd = L; best = d; }
+    }
     for (const a of this.actors) {
-      if (a.dead || a.team === team) continue;
+      if (a.dead || a.team === team || a.calm || a.truce) continue;
       const d = Math.hypot(a.p.pos.x - x, a.p.pos.y + 0.9 - y, a.p.pos.z - z);
+      if (a.cloakT > 0 && d > 14) continue;
       if (d < bd && this.los(x, y, z, a.p.pos.x, a.p.pos.y + 0.9, a.p.pos.z)) { bd = d; best = a; }
+    }
+    for (const u of this.units) {
+      if (!u.alive || u.team === team || u.ghost || u.invuln) continue;
+      if (u.kind === 'anchor') {                 // aim at whichever lock (or window on the heart) is in view
+        u.parts.forEach((q, i) => {
+          const d = Math.hypot(q.x - x, q.y - y, q.z - z) * 1.2, key = `${q.name}${i}`;
+          if (d >= bd || !this.los(x, y, z, q.x, q.y, q.z)) return;
+          const A = u.aims || (u.aims = {});
+          const t = A[key] || (A[key] = { p: { pos: null, vel: { x: 0, y: 0, z: 0 }, grounded: true, speed: 0 }, cy: 0, unit: true, of: u, get dead() { return !u.alive; } });
+          t.p.pos = q; bd = d; best = t;
+        });
+        continue;
+      }
+      const cy = u.p.pos.y + u.cy, d = Math.hypot(u.p.pos.x - x, cy - y, u.p.pos.z - z) * (u.boss ? 1.3 : 1);
+      if (d < bd && this.los(x, y, z, u.p.pos.x, cy, u.p.pos.z)) { bd = d; best = u; }
     }
     return best;
   }
@@ -841,26 +980,17 @@ export class Combat {
 
   // Telegraphed strikes from the overcast. Aimed where someone is heading.
   updateStrikes(dt) {
+    const C = this.strikeCfg;
     if (this.overcast) {
       this.strikeT -= dt;
       if (this.strikeT <= 0) {
-        this.strikeT = 5 + Math.random() * 5;
-        const live = this.actors.filter((a) => !a.dead);
-        if (live.length) {
+        this.strikeT = C.every[0] + Math.random() * (C.every[1] - C.every[0]);
+        const live = this.actors.filter((a) => !a.dead && !a.calm && !a.truce && (C.aim === 'any' || a.team === C.aim || (C.aim === 'human' && (a.human || a.remote))));
+        for (let i = 0; i < C.n && live.length; i++) {
           const a = live[Math.floor(Math.random() * live.length)];
           const p = a.p.pos, v = a.p.vel;
-          const ang = Math.random() * Math.PI * 2, off = 4 + Math.random() * 10;
-          const x = p.x + v.x * 1.2 + Math.cos(ang) * off, z = p.z + v.z * 1.2 + Math.sin(ang) * off;
-          const nearSpawn = this.stations.some((s) => Math.hypot(s.x - x, s.z - z) < 30);
-          if (!nearSpawn) {
-            const ground = this.terrain.height(x, z);
-            const y = a.p.grounded && p.y > ground + 2 ? p.y : ground; // land on roofs too
-            const s = { x, y, z, t: 0, warn: STRIKE_WARN, r: OVERCAST_STRIKE.splash };
-            s.nid = ++this.nid;
-            s.nid = ++this.nid;
-      this.strikes.push(s);
-            this.emit({ type: 'strikeWarn', strike: s, x, y, z });
-          }
+          const ang = Math.random() * Math.PI * 2, off = 4 + Math.random() * C.spread;
+          this.strikeAt(p.x + v.x * 1.2 + Math.cos(ang) * off, p.z + v.z * 1.2 + Math.sin(ang) * off, { near: a.p.grounded ? p.y : null, warn: C.warn, polite: true });
         }
       }
     }
@@ -868,7 +998,14 @@ export class Combat {
     for (const s of this.strikes) {
       s.t += dt;
       if (s.t >= s.warn) {
-        this.explode(s.x, s.y + 0.5, s.z, OVERCAST_STRIKE, s.team || 'overcast', s.owner || null, null);
+        const lamp = !s.owner ? this.lampOver(s.x, s.y, s.z) : null;
+        if (lamp) {                                 // a Sunlamp swallows it
+          this.emit({ type: 'lampBlock', x: s.x, y: s.y, z: s.z });
+          if (lamp.by) this.emitTo(lamp.by, { type: 'lampSave' });
+          if (lamp.onBlock) lamp.onBlock();
+          continue;
+        }
+        this.explode(s.x, s.y + 0.5, s.z, s.def || OVERCAST_STRIKE, s.team || 'overcast', s.owner || null, null);
         this.emit({ type: 'strike', x: s.x, y: s.y, z: s.z });
         continue;
       }
@@ -877,9 +1014,24 @@ export class Combat {
     this.strikes = keep;
   }
 
+  // Call one strike down at (x, z). `polite` ones keep away from spawns and open sky.
+  strikeAt(x, z, { warn = STRIKE_WARN, team = null, owner = null, near = null, polite = false, called = false, def = null } = {}) {
+    const S = this.strikeCfg.safe;
+    if (polite) {
+      if (this.stations.some((s) => Math.hypot(s.x - x, s.z - z) < 30)) return null;
+      if (S && Math.hypot(x - S.x, z - S.z) < S.r) return null;
+    }
+    const ground = this.terrain.height(x, z);
+    const y = near !== null && near > ground + 2 ? near : ground;   // land on roofs too
+    const s = { nid: ++this.nid, x, y, z, t: 0, warn, r: (def || OVERCAST_STRIKE).splash, team, owner, called, def };
+    this.strikes.push(s);
+    this.emit({ type: 'strikeWarn', strike: s, x, y, z, called, team });
+    return s;
+  }
+
   // Gravity wells pull every actor (you too — use it to slingshot) and bend projectiles.
   makeWell(x, y, z, def, team, owner) {
-    this.wells.push({ nid: ++this.nid, x, y, z, t: 0, life: def.wellLife, r: def.wellR, pull: def.pull, team, owner });
+    this.wells.push({ nid: ++this.nid, x, y, z, t: 0, life: def.wellLife, r: def.wellR, pull: def.pull, team, owner, sling: !!def.sling });
     this.emit({ type: 'wellStart', x, y, z, r: def.wellR, life: def.wellLife });
   }
 
@@ -906,8 +1058,15 @@ export class Combat {
         const acc = w.pull * 0.8;
         p.vx += (dx / d) * acc * dt; p.vy += (dy / d) * acc * dt; p.vz += (dz / d) * acc * dt;
       }
+      for (const u of this.units) {
+        if (!u.alive || u.ghost || u.mass > 6) continue;
+        const dx = w.x - u.p.pos.x, dy = w.y - (u.p.pos.y + u.cy), dz = w.z - u.p.pos.z, d = Math.hypot(dx, dy, dz);
+        if (d > w.r || d < 0.5) continue;
+        const acc = w.pull * 1.2 * dt;
+        u.p.vel.x += (dx / d) * acc; u.p.vel.y += (dy / d) * acc; u.p.vel.z += (dz / d) * acc;
+      }
       if (w.t >= w.life) {
-        this.explode(w.x, w.y, w.z, GRAV_BLAST, w.team, w.owner, null);
+        this.explode(w.x, w.y, w.z, w.sling ? { ...GRAV_BLAST, selfDmg: 0, sling: true } : GRAV_BLAST, w.team, w.owner, null);
         this.emit({ type: 'wellEnd', x: w.x, y: w.y, z: w.z });
         continue;
       }
@@ -930,6 +1089,26 @@ export class Combat {
       const P = a.p.pos;
       const dx = x - P.x, dy = y - (P.y + 0.9), dz = z - P.z, rr = 1.05 + rh;
       if (dx * dx + dy * dy + dz * dz < rr * rr) return { kind: 'target', target: a, nx: 0, ny: 1, nz: 0 };
+    }
+    if (!p.worldOnly) for (const d of this.decoys) {
+      if (d.team === p.team) continue;
+      const dx = x - d.p.pos.x, dy = y - (d.p.pos.y + 0.9), dz = z - d.p.pos.z, rr = 1.1 + rh;
+      if (dx * dx + dy * dy + dz * dz < rr * rr) return { kind: 'target', target: d, nx: 0, ny: 1, nz: 0 };
+    }
+    if (!p.worldOnly) for (const u of this.units) {
+      if (!u.alive || u.ghost || u.team === p.team || u === p.owner) continue;
+      let hit = null;
+      if (u.parts) {
+        for (const q of u.parts) {
+          const dx = x - q.x, dy = y - q.y, dz = z - q.z, rr = q.r + rh;
+          if (dx * dx + dy * dy + dz * dz < rr * rr && (!hit || q.mul > hit.mul)) hit = q;
+        }
+        if (!hit) continue;
+      } else {
+        const dx = x - u.p.pos.x, dy = y - (u.p.pos.y + u.cy), dz = z - u.p.pos.z, rr = u.r + rh;
+        if (dx * dx + dy * dy + dz * dz >= rr * rr) continue;
+      }
+      return { kind: 'target', target: u, part: hit, nx: 0, ny: 1, nz: 0 };
     }
     // Enemy structures.
     if (!p.worldOnly) for (const t of this.targets) {
@@ -996,10 +1175,16 @@ export class Combat {
         if (!this.stepSpiral(p, dt)) keep.push(p);
         continue;
       }
+      if (def.mine) {
+        if (p.t >= def.life || this.stepMine(p, dt)) this.explode(p.x, p.y + 0.3, p.z, def, p.team, p.owner, null, this.mineMul(p));
+        else keep.push(p);
+        continue;
+      }
       if (p.t >= def.life) {
         this.finishProjectile(p, p.x, p.y, p.z, null, true);
         continue;
       }
+      if (def.homing) this.steer(p, dt);
       const sp = Math.hypot(p.vx, p.vy, p.vz);
       const n = Math.max(1, Math.min(14, Math.ceil((sp * dt) / 0.8)));
       const h = dt / n;
@@ -1053,6 +1238,27 @@ export class Combat {
       this.emit({ type: 'strikeWarn', strike: s, x: s.x, y: s.y, z: s.z, called: true, team: p.team });
       return;
     }
+    if (def.patch) {
+      if (hit && hit.kind === 'target') {
+        this.explode(x, y, z, def, p.team, p.owner, hit.target);
+        if (hit.target.p && hit.target.p.slick !== undefined) hit.target.p.slick = 0.8;
+        y = this.terrain.height(x, z);
+      }
+      if (hit) this.addPatch(x, Math.max(y - 0.25, this.terrain.height(x, z)), z, def, p.team, p.owner);
+      return;
+    }
+    if (def.flare) {
+      if (hit && hit.kind === 'target') {
+        this.explode(x, y, z, def, p.team, p.owner, hit.target);
+      }
+      this.addFire(x, Math.max(y - 0.2, this.terrain.height(x, z)), z, def, p.team, p.owner);
+      return;
+    }
+    if (def.tether && hit && hit.kind === 'target') {
+      this.hitAny(hit.target, def.dmg * (p.mul || 1), p.owner, def, x, y, z, true, hit.part);
+      if (this.alive(hit.target)) this.tether(p, hit.target, x, y, z);
+      return;
+    }
     if (def.well) { this.makeWell(x, y + (expired ? 0 : 0.5), z, def, p.team, p.owner); return; }
     if (def.cloud) {
       if (hit && hit.kind === 'target') this.explode(x, y, z, def, p.team, p.owner, hit.target, p.mul || 1);
@@ -1067,3 +1273,5 @@ export class Combat {
     else this.emit({ type: 'spark', x, y, z });
   }
 }
+
+Object.assign(Combat.prototype, Arsenal, Units, Bosses);

@@ -244,6 +244,7 @@ export class Input {
       ski: k.has('Space') || this.tJumpHeld || this.skiToggle || padSki,
       jet: k.has('ShiftLeft') || k.has('ShiftRight') || k.has('KeyE') || this.mouseJet || this.tJet || padJet,
       fire: this.mouseFire || this.tFire || padFire || k.has('KeyJ'),
+      hold: k.has('Space') || this.tJumpHeld || padSki,   // JUMP held (Glide Wing)
       jump: this.jumpEdge || padJump,
       view: this.viewEdge,
       reset: this.resetEdge,

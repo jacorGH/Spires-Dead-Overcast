@@ -46,6 +46,13 @@ export function box(c, he, color, opt = {}) {
 export function cyl(c, r, hy, color, opt = {}) {
   return { shape: 'cyl', c, he: [r, hy, r], m: rotYXZ(), color, collide: false, sides: opt.sides || 8, glow: !!opt.glow };
 }
+// Visual-only shapes: a cone (or cut-off cone), and a gable roof end.
+export function cone(c, r, hy, color, opt = {}) {
+  return { shape: 'cone', c, he: [r, hy, r], top: opt.top || 0, m: opt.m || rotYXZ(), color, collide: false, sides: opt.sides || 6, glow: !!opt.glow };
+}
+export function prism(c, he, color, opt = {}) {
+  return { shape: 'prism', c, he, m: opt.m || rotYXZ(), color, collide: false, glow: !!opt.glow };
+}
 // A slab whose TOP surface centre-line runs from `from` to `to`.
 export function slab(from, to, halfWidth, thick, color, opt = {}) {
   const dx = to[0] - from[0], dy = to[1] - from[1], dz = to[2] - from[2];

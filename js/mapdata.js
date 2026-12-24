@@ -12,6 +12,8 @@ import { CFG } from './config.js';
 import { makeNoise2D, mulberry32 } from './noise.js';
 import { Terrain, highlandBase } from './terrain.js';
 import { COLORS, box, slab, placePieces, rotYXZ } from './world.js';
+import { makeGate, makePad, makeLiftPad, pylon, LIFT_H } from './mapkit.js';
+import { emptyFields, makeCable } from './fields.js';
 import {
   baseHeight as spineBase, bunker, tower, fortress, spawnPad, local,
   BUNKER_OBJ, BUNKER_TURRETS, TOWER_OBJ, TOWER_TURRETS, FORT_OBJ, FORT_TURRETS,
@@ -100,10 +102,14 @@ export const OBJ_TYPES = {
   wall:     { name: 'Wall', group: 'prop', flat: null, hint: 'Cover. 24 m long.' },
   block:    { name: 'Platform', group: 'prop', flat: null, hint: 'A 14 m concrete block to stand and fight on.' },
   perch:    { name: 'Jump tower', group: 'prop', flat: [14, 30, 0], hint: 'A tall tower with a launch ramp, no objective.' },
+  gate:     { name: 'Boost ring', group: 'toy', flat: null, hint: 'Go through it for a shove, the way it faces.' },
+  vent:     { name: 'Warm vent', group: 'toy', flat: null, hint: 'Rising air: step in and it carries you up.' },
+  pad:      { name: 'Launch pad', group: 'toy', flat: null, hint: 'Throws you up and forwards, the way it faces.' },
+  lift:     { name: 'Ski lift', group: 'toy', flat: null, hint: 'Pylons and a cable to ride, 225 m the way it faces.' },
   rock:     { name: 'Boulder', group: 'nature', flat: null, hint: 'One big rock.' },
   grove:    { name: 'Tree grove', group: 'nature', flat: null, hint: 'A cluster of pines.' },
 };
-export const OBJ_ORDER = ['bunker', 'tower', 'fortress', 'att', 'def', 'turret', 'station', 'ramp', 'wall', 'block', 'perch', 'rock', 'grove'];
+export const OBJ_ORDER = ['bunker', 'tower', 'fortress', 'att', 'def', 'turret', 'station', 'gate', 'vent', 'pad', 'lift', 'ramp', 'wall', 'block', 'perch', 'rock', 'grove'];
 export const needsSector = (t) => OBJ_TYPES[t].group === 'objective' || OBJ_TYPES[t].group === 'spawn' || t === 'turret';
 
 // ------------------------------------------------------------------ new map
@@ -296,7 +302,7 @@ function blockPieces() {
 
 // Same world shape as buildRushWorld, so RushMode, bots and the renderer just work.
 export function buildCustomWorld(terrain, map, attTeam, defTeam) {
-  const pieces = [], objectives = [], turrets = [], stations = [], rocks = [], trees = [];
+  const pieces = [], objectives = [], turrets = [], stations = [], rocks = [], trees = [], fields = emptyFields();
   const TA = COLORS[attTeam], TD = COLORS[defTeam];
   const y0 = (x, z) => terrain.height(x, z);
   const nSec = Math.max(1, sectorsOf(map));
@@ -368,6 +374,12 @@ export function buildCustomWorld(terrain, map, attTeam, defTeam) {
     } else if (o.t === 'ramp' || o.t === 'wall' || o.t === 'block') {
       const P = o.t === 'ramp' ? rampPieces() : o.t === 'wall' ? wallPieces() : blockPieces();
       placePieces(P, [o.x, y0(o.x, o.z), o.z], yaw, pieces, 'rush');
+    } else if (o.t === 'gate') fields.gates.push(makeGate(y0, o.x, o.z, yaw));
+    else if (o.t === 'vent') fields.vents.push({ x: o.x, y: y0(o.x, o.z), z: o.z, r: 7, h: 90, power: 27 });
+    else if (o.t === 'pad') fields.pads.push(makePad(y0, o.x, o.z, yaw));
+    else if (o.t === 'lift') {
+      const tops = [0, 75, 150, 225].map((d) => { const x = o.x - Math.sin(yaw) * d, z = o.z - Math.cos(yaw) * d, y = y0(x, z); placePieces(pylon(LIFT_H), [x, y, z], yaw + Math.PI, pieces, 'rush'); return { x, y: y + LIFT_H + 0.25, z }; });
+      const c = makeCable(tops); fields.cables.push(c); fields.pads.push(makeLiftPad(y0, c));
     } else if (o.t === 'perch') {
       placePieces(tower(COLORS.concreteDark), [o.x, flatAt(o.x, o.z), o.z], yaw, pieces, 'rush');
     } else if (o.t === 'rock') {
@@ -421,7 +433,7 @@ export function buildCustomWorld(terrain, map, attTeam, defTeam) {
   }
 
   return {
-    pieces: pieces.filter((p) => !p.invisible), boxes, rocks, trees, stations, objectives, sectors,
+    pieces: pieces.filter((p) => !p.invisible), boxes, rocks, trees, stations, objectives, sectors, fields,
     defense: { gens: [], turrets, drones: [] },
     flags: null,
     spawn: sectors[0].att,

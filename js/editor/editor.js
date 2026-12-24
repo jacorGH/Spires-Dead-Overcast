@@ -15,6 +15,7 @@ import { WEATHER, WEATHER_ORDER } from '../weather.js';
 import { OUTLINE_SHARED, toonMaterial } from '../render/toon.js';
 import { buildTerrainMesh, refreshTerrainMesh } from '../render/terrainMesh.js';
 import { buildStructures } from '../render/structures.js';
+import { FieldView } from '../render/fieldView.js';
 import { buildSky, buildFarMountains, buildRocks, buildTrees, buildClouds } from '../render/environment.js';
 
 const $ = (id) => document.getElementById(id);
@@ -107,6 +108,7 @@ function rebuildWorld() {
   disposeGroup(builtGroup);
   builtGroup = new THREE.Group();
   builtGroup.add(buildStructures(world), buildRocks(world.rocks), buildTrees(world.trees));
+  new FieldView(builtGroup, world);                     // rings, vents, pads and cables
   // Simple stand-ins for turrets and stations (the game draws the real ones).
   const tGeo = new THREE.CylinderGeometry(0.9, 1.3, 2.4, 8).translate(0, 1.2, 0);
   const hGeo = new THREE.BoxGeometry(1.6, 1, 2.4).translate(0, 2.8, 0);
@@ -335,7 +337,7 @@ function objClass(o) {
   if (o.t === 'def') return 'def';
   return g;
 }
-const LABEL_H = { bunker: 12, tower: 30, fortress: 16, att: 9, def: 9, turret: 6, station: 5, ramp: 10, wall: 9, block: 11, perch: 30, rock: 10, grove: 15 };
+const LABEL_H = { bunker: 12, tower: 30, fortress: 16, att: 9, def: 9, turret: 6, station: 5, ramp: 10, wall: 9, block: 11, perch: 30, rock: 10, grove: 15, gate: 13, vent: 9, pad: 6, lift: 14 };
 
 const labelsEl = $('labels');
 let labelEls = new Map();

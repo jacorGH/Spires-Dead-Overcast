@@ -99,11 +99,12 @@ export function makeFlames(parent, points = DEFAULT_FLAMES) {
 }
 
 export class PlayerModel {
-  constructor(color = 0x2f7bf6) {
+  // accent: a named character's colour (helmet crest, chest, pack bands).
+  constructor(color = 0x2f7bf6, accent = null) {
     this.group = new THREE.Group();
     this.body = new THREE.Group();
     this.group.add(this.body);
-    const TEAM = color, SUIT = 0x23262e, WHITE = 0xe9ecf2, METAL = 0x8a93a3, DARK = 0x3a4250;
+    const TEAM = color, SUIT = 0x23262e, WHITE = 0xe9ecf2, METAL = 0x8a93a3, DARK = 0x3a4250, MARK = accent || WHITE;
     const parts = [], hullParts = [], glow = [];
     const xf = (g, pos, rot, scl) => {
       if (scl) g.scale(...scl);
@@ -123,20 +124,20 @@ export class PlayerModel {
 
     // Torso + hips
     part(B(0.58, 0.5, 0.38), TEAM, [0, 1.33, 0]);
-    part(B(0.32, 0.2, 0.05), WHITE, [0, 1.38, -0.2], null, null, false);
+    part(B(0.32, 0.2, 0.05), MARK, [0, 1.38, -0.2], null, null, false);
     part(B(0.46, 0.24, 0.32), SUIT, [0, 0.98, 0]);
     part(B(0.5, 0.07, 0.34), WHITE, [0, 1.09, 0], null, null, false);
     // Shoulders + arms
     for (const sx of [-1, 1]) {
       part(B(0.22, 0.17, 0.3), TEAM, [sx * 0.38, 1.55, 0], [0, 0, sx * -0.2]);
-      part(B(0.23, 0.05, 0.31), WHITE, [sx * 0.38, 1.47, 0], [0, 0, sx * -0.2], null, false);
+      part(B(0.23, 0.05, 0.31), MARK, [sx * 0.38, 1.47, 0], [0, 0, sx * -0.2], null, false);
       part(C(0.08, 0.26), SUIT, [sx * 0.4, 1.28, 0.02], [0, 0, sx * 0.12]);
       part(C(0.085, 0.2), WHITE, [sx * 0.44, 1.02, -0.06], [0.35, 0, sx * 0.1]);
       part(new THREE.SphereGeometry(0.09, 6, 5), SUIT, [sx * 0.45, 0.88, -0.12]);
     }
     // Helmet
     part(new THREE.SphereGeometry(0.21, 12, 9), TEAM, [0, 1.8, 0], null, [1, 1.05, 1.12]);
-    part(B(0.06, 0.2, 0.42), WHITE, [0, 1.93, 0.02], null, null, false);
+    part(accent ? B(0.09, 0.26, 0.46) : B(0.06, 0.2, 0.42), MARK, [0, accent ? 1.95 : 1.93, 0.02], null, null, false);
     part(B(0.34, 0.12, 0.1), 0x0d1424, [0, 1.79, -0.18], null, null, false);
     lit(B(0.3, 0.02, 0.02), 0x7fe6ff, [0, 1.81, -0.235]);
     // Legs: thighs, knee pads, armoured shins, jet boots on ski plates
@@ -153,6 +154,7 @@ export class PlayerModel {
     part(B(0.5, 0.56, 0.18), METAL, [0, 1.32, 0.27]);
     for (const sx of [-1, 1]) {
       part(Y(0.13, 0.13, 0.56), WHITE, [sx * 0.16, 1.3, 0.42]);
+      if (accent) part(Y(0.138, 0.138, 0.07), accent, [sx * 0.16, 1.22, 0.42], null, null, false);
       part(Y(0.135, 0.135, 0.1), TEAM, [sx * 0.16, 1.42, 0.42], null, null, false);
       part(Y(0.1, 0.13, 0.14), DARK, [sx * 0.16, 0.96, 0.42]);
       lit(Y(0.09, 0.09, 0.02), 0x7fe6ff, [sx * 0.16, 0.885, 0.42]);

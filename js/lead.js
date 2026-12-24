@@ -15,7 +15,7 @@ export function shotSpeed(w, lo) {
 
 // Weapons that land exactly where you aim have no lead.
 export function weaponLeads(w) {
-  return !!w && !w.hitscan && !w.spiral && !w.well && !!w.speed;
+  return !!w && !w.hitscan && !w.spiral && !w.well && !w.fire && !w.mine && !!w.speed;
 }
 
 // Candidates: { x, y, z, vx, vy, vz, ref }
@@ -26,6 +26,12 @@ export function leadCandidates(combat) {
     if (a.dead || a === me || (me && a.team === me.team)) continue;
     const p = a.p;
     out.push({ x: p.pos.x, y: p.pos.y + 0.9, z: p.pos.z, vx: p.vel.x, vy: p.vel.y, vz: p.vel.z, ref: a });
+  }
+  for (const u of combat.units || []) {
+    if (!u.alive || u.ghost || (me && u.team === me.team)) continue;
+    const p = u.p, big = u.parts && (u.boss || u.kind === 'harrow');
+    // Big machines: lead the part worth hitting (an open core, a leg, an engine, a lock).
+    if (big) { for (const q of u.parts) if (q.mul >= 1) out.push({ x: q.x, y: q.y, z: q.z, vx: p.vel.x, vy: 0, vz: p.vel.z, ref: u }); } else out.push({ x: p.pos.x, y: p.pos.y + u.cy, z: p.pos.z, vx: p.vel.x, vy: p.vel.y, vz: p.vel.z, ref: u });
   }
   if (combat.enabled) {
     for (const d of combat.drones) {

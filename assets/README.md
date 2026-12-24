@@ -42,3 +42,17 @@ no `jet` → `fall`…). The Asset Lab renames clips to these for you.
 - Trooper: about 4,000–8,000 triangles, one skeleton of roughly 20–30 bones,
   one texture of 256–512 px or vertex colours, under ~400 KB per GLB.
 - Weapon: under ~2,000 triangles. Prop: under ~3,000.
+
+# Story art and voices
+
+The comic panels and portraits are drawn in code, so nothing here is needed. To
+use your own pictures, put them in `assets/story/` and list them in
+`assets/story/list.json`:
+
+```json
+{ "portraits": { "Varga": "varga.png" }, "panels": { "intro-0": "intro-0.jpg" } }
+```
+
+- Portraits (square, 256 px is plenty): `You`, `Varga`, `Wren`, `Bram`, `Moth`, `Halley`, `Tarn`, `Kase`, `Sela`.
+- Panels (wide, about 1600 x 600): `intro-0` to `intro-5`, `light-0` to `light-3`, `dusk-0` to `dusk-2`, `candle-0` to `candle-2`, `ending-0` to `ending-5`.
+- Voices: see `assets/voice/README.md`.

@@ -18,6 +18,17 @@ function pieceGeometry(p) {
   if (p.shape === 'cyl') {
     return new THREE.CylinderGeometry(p.he[0], p.he[0], p.he[1] * 2, p.sides || 8);
   }
+  if (p.shape === 'cone') return new THREE.CylinderGeometry(p.top, p.he[0], p.he[1] * 2, p.sides || 6);
+  if (p.shape === 'prism') {
+    // Triangle across X, extruded along Z.
+    const [w, h, l] = p.he;
+    const v = [[-w, -h, l], [w, -h, l], [0, h, l], [-w, -h, -l], [w, -h, -l], [0, h, -l]];
+    const F = [[0, 1, 2], [4, 3, 5], [0, 2, 5], [0, 5, 3], [1, 4, 5], [1, 5, 2], [0, 3, 4], [0, 4, 1]];
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(F.flat().flatMap((i) => v[i]), 3));
+    g.computeVertexNormals();
+    return g;
+  }
   return new THREE.BoxGeometry(p.he[0] * 2, p.he[1] * 2, p.he[2] * 2);
 }
 
